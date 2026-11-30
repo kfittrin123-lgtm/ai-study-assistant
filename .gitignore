@@ -1,0 +1,17 @@
+# Compiled Java files
+*.class
+bin/
+out/
+
+# IDE & OS files
+.vscode/
+.idea/
+*.iml
+.settings/
+.project
+.classpath
+.DS_Store
+Thumbs.db
+
+# Temporary archives & local runtime test data
+*.zip

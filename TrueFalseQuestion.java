@@ -6,16 +6,24 @@ public class TrueFalseQuestion extends Question {
 
     @Override
     public boolean evaluateResponse(String userAnswer) {
-        if (userAnswer == null) {
+        if (userAnswer == null || correctAnswer == null) {
             return false;
         }
-        return correctAnswer.equalsIgnoreCase(userAnswer.trim());
+        return correctAnswer.trim().equalsIgnoreCase(userAnswer.trim());
+    }
+
+    private String sanitize(String text) {
+        if (text == null) {
+            return "";
+        }
+        return text.replace("|", "/").replace("\r", " ").replace("\n", " ");
     }
 
     @Override
     public String formatForFile() {
-        // TODO: Format True/False fields for quizzes.txt
-        return "TF|" + prompt + "|" + correctAnswer + "|" + explanation;
+        return "TF|"
+                + sanitize(prompt) + "|"
+                + sanitize(correctAnswer) + "|"
+                + sanitize(explanation);
     }
 }
-

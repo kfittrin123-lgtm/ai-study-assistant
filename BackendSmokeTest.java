@@ -4,7 +4,6 @@ public class BackendSmokeTest {
         System.out.println("=== Running AI Study Assistant Backend Smoke Test ===");
 
         try {
-            // 1. Test SummaryNote (inheritance + fixed arrays with counters)
             SummaryNote note = new SummaryNote(
                     "N01",
                     "OOP Principles",
@@ -22,7 +21,6 @@ public class BackendSmokeTest {
                     + note.getKeyPoints()[0]);
             System.out.println("Formatted note: " + note.formatForFile());
 
-            // 2. Test polymorphic Question subclasses
             Question[] quiz = new Question[2];
             String[] mcqOptions = {"A. Encapsulation", "B. Compilation", "C. Recursion"};
             quiz[0] = new MultipleChoiceQuestion(
@@ -42,7 +40,6 @@ public class BackendSmokeTest {
             System.out.println("MCQ check ('B. Compilation'): " + quiz[0].evaluateResponse("B. Compilation"));
             System.out.println("TF check ('false'): " + quiz[1].evaluateResponse("false"));
 
-            // 3. Test QuizAttempt & percentage calculation
             QuizAttempt attempt = new QuizAttempt("ATT01", "OOP Quiz", 2);
             attempt.recordAnswer("A. Encapsulation");
             attempt.recordAnswer("false");
@@ -54,7 +51,6 @@ public class BackendSmokeTest {
             System.out.println("Attempt summary: " + attempt.formatForFile()
                     + " (" + attempt.getPercentage() + "%)");
 
-            // 4. Test StudyStorage
             StudyStorage storage = new StudyStorage();
             storage.addNote(note);
             storage.setQuestions(quiz, 2);
@@ -64,8 +60,7 @@ public class BackendSmokeTest {
                     + ", Questions: " + storage.getQuestionCount()
                     + ", Attempts: " + storage.getAttemptCount());
 
-            // 5. Verify all 5 custom exceptions can be thrown and caught
-            testCustomExceptions();
+            testExceptionTriggers();
 
             System.out.println("=== ALL CHECKS PASSED ===");
         } catch (Exception e) {
@@ -74,35 +69,20 @@ public class BackendSmokeTest {
         }
     }
 
-    private static void testCustomExceptions() {
+    private static void testExceptionTriggers() {
+        StudyStorage fullStorage = new StudyStorage();
         try {
-            throw new EmptyMaterialException("Study material is empty.");
-        } catch (EmptyMaterialException e) {
-            System.out.println("Caught EmptyMaterialException: " + e.getMessage());
-        }
-
-        try {
-            throw new InvalidQuizConfigException("Invalid question count.");
-        } catch (InvalidQuizConfigException e) {
-            System.out.println("Caught InvalidQuizConfigException: " + e.getMessage());
-        }
-
-        try {
-            throw new StorageFullException("Array capacity reached.");
+            for (int i = 0; i <= StudyStorage.MAX_NOTES; i++) {
+                fullStorage.addNote(new SummaryNote("N" + i, "Title", "Raw text content", "Summary"));
+            }
         } catch (StorageFullException e) {
-            System.out.println("Caught StorageFullException: " + e.getMessage());
+            System.out.println("Triggered StorageFullException: " + e.getMessage());
         }
 
         try {
-            throw new IncompleteQuizException("Not all questions answered.");
-        } catch (IncompleteQuizException e) {
-            System.out.println("Caught IncompleteQuizException: " + e.getMessage());
-        }
-
-        try {
-            throw new AIServiceException("AI request timed out.");
-        } catch (AIServiceException e) {
-            System.out.println("Caught AIServiceException: " + e.getMessage());
+            fullStorage.setQuestions(new Question[1], 0);
+        } catch (InvalidQuizConfigException | StorageFullException e) {
+            System.out.println("Triggered InvalidQuizConfigException: " + e.getMessage());
         }
     }
 }

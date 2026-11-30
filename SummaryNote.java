@@ -1,4 +1,4 @@
-    // SummaryNote.java
+  // SummaryNote.java
 public class SummaryNote extends StudyContent {
     private static final int MAX_KEYWORDS = 15;
     private static final int MAX_KEY_POINTS = 15;
@@ -19,17 +19,23 @@ public class SummaryNote extends StudyContent {
     }
 
     public void addKeyword(String keyword) throws StorageFullException {
+        if (keyword == null || keyword.trim().isEmpty()) {
+            return;
+        }
         if (keywordCount >= MAX_KEYWORDS) {
             throw new StorageFullException("Maximum keywords limit reached.");
         }
-        keywords[keywordCount++] = keyword;
+        keywords[keywordCount++] = keyword.trim();
     }
 
     public void addKeyPoint(String point) throws StorageFullException {
+        if (point == null || point.trim().isEmpty()) {
+            return;
+        }
         if (pointCount >= MAX_KEY_POINTS) {
             throw new StorageFullException("Maximum key points limit reached.");
         }
-        keyPoints[pointCount++] = point;
+        keyPoints[pointCount++] = point.trim();
     }
 
     public String getSummaryText() {
@@ -57,11 +63,31 @@ public class SummaryNote extends StudyContent {
         return "SUMMARY_NOTE";
     }
 
+    private String sanitize(String text) {
+        if (text == null) {
+            return "";
+        }
+        return text.replace("|", "/").replace("\r", " ").replace("\n", " ");
+    }
+
+    private String joinArray(String[] items, int count) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            if (i > 0) {
+                sb.append(";;");
+            }
+            sb.append(sanitize(items[i]));
+        }
+        return sb.toString();
+    }
+
     @Override
     public String formatForFile() {
-        // TODO: Format fields using a delimiter ("|") for notes.txt
-        return id + "|" + title + "|" + summaryText;
+        return sanitize(id) + "|"
+                + sanitize(title) + "|"
+                + sanitize(rawText) + "|"
+                + sanitize(summaryText) + "|"
+                + joinArray(keywords, keywordCount) + "|"
+                + joinArray(keyPoints, pointCount);
     }
 }
-
-   

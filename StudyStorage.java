@@ -22,8 +22,10 @@ public class StudyStorage {
         this.attemptCount = 0;
     }
 
-    // Notes management
     public void addNote(SummaryNote note) throws StorageFullException {
+        if (note == null) {
+            return;
+        }
         if (noteCount >= MAX_NOTES) {
             throw new StorageFullException("Notes storage is full (max " + MAX_NOTES + ").");
         }
@@ -38,11 +40,13 @@ public class StudyStorage {
         return noteCount;
     }
 
-    // Active quiz questions management
     public void setQuestions(Question[] newQuestions, int count)
             throws InvalidQuizConfigException, StorageFullException {
         if (newQuestions == null || count <= 0) {
             throw new InvalidQuizConfigException("Question count must be at least 1.");
+        }
+        if (count > newQuestions.length) {
+            throw new InvalidQuizConfigException("Requested count exceeds provided questions array.");
         }
         if (count > MAX_QUESTIONS) {
             throw new StorageFullException("Exceeds max question capacity (" + MAX_QUESTIONS + ").");
@@ -62,8 +66,10 @@ public class StudyStorage {
         return questionCount;
     }
 
-    // Quiz history management
     public void addAttempt(QuizAttempt attempt) throws StorageFullException {
+        if (attempt == null) {
+            return;
+        }
         if (attemptCount >= MAX_ATTEMPTS) {
             throw new StorageFullException("Quiz history storage is full (max " + MAX_ATTEMPTS + ").");
         }
@@ -78,4 +84,3 @@ public class StudyStorage {
         return attemptCount;
     }
 }
-

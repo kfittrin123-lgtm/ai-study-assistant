@@ -22,8 +22,14 @@ public abstract class Question {
         return explanation;
     }
 
+    protected String sanitizeField(String text) {
+        if (text == null) {
+            return "";
+        }
+        return text.replace("|", "/").replace("\r", " ").replace("\n", " ");
+    }
+
     public abstract boolean evaluateResponse(String userAnswer);
 
     public abstract String formatForFile();
 }
-

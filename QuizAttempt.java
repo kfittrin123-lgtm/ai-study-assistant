@@ -10,8 +10,8 @@ public class QuizAttempt {
     public QuizAttempt(String attemptId, String quizTitle, int totalQuestions) {
         this.attemptId = attemptId;
         this.quizTitle = quizTitle;
-        this.totalQuestions = totalQuestions;
-        this.userAnswers = new String[totalQuestions];
+        this.totalQuestions = Math.max(0, totalQuestions);
+        this.userAnswers = new String[this.totalQuestions];
         this.answerCount = 0;
         this.score = 0;
     }
@@ -20,11 +20,17 @@ public class QuizAttempt {
         if (answerCount >= totalQuestions) {
             throw new StorageFullException("All question slots are already filled.");
         }
-        userAnswers[answerCount++] = answer;
+        userAnswers[answerCount++] = (answer == null) ? "" : answer.trim();
     }
 
     public void setScore(int score) {
-        this.score = score;
+        if (score < 0) {
+            this.score = 0;
+        } else if (score > totalQuestions) {
+            this.score = totalQuestions;
+        } else {
+            this.score = score;
+        }
     }
 
     public int getScore() {
@@ -50,9 +56,30 @@ public class QuizAttempt {
         return (score * 100.0) / totalQuestions;
     }
 
+    private String sanitizeField(String text) {
+        if (text == null) {
+            return "";
+        }
+        return text.replace("|", "/").replace("\r", " ").replace("\n", " ");
+    }
+
+    private String formatAnswers() {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < answerCount; i++) {
+            if (i > 0) {
+                sb.append(";;");
+            }
+            sb.append(sanitizeField(userAnswers[i]));
+        }
+        return sb.toString();
+    }
+
     public String formatForFile() {
-        // TODO: Format attempt summary for history.txt
-        return attemptId + "|" + quizTitle + "|" + score + "/" + totalQuestions;
+        return sanitizeField(attemptId) + "|"
+                + sanitizeField(quizTitle) + "|"
+                + score + "|"
+                + totalQuestions + "|"
+                + String.format("%.2f", getPercentage()) + "|"
+                + formatAnswers();
     }
 }
-
