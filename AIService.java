@@ -6,6 +6,13 @@
 //        Return Member 1's SummaryNote and Question subclasses (MCQ / TF).
 // ============================================================================
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+
 public class AIService {
     private boolean offlineFallbackMode;
 
@@ -43,9 +50,13 @@ public class AIService {
                     rawText,
                     "Offline fallback summary for: " + title
             );
-            fallbackNote.addKeyword("Sample Keyword 1");
-            fallbackNote.addKeyword("Sample Keyword 2");
-            fallbackNote.addKeyPoint("Offline fallback key point from study notes.");
+            fallbackNote.addKeyword("Study");
+            fallbackNote.addKeyword("Learning");
+            fallbackNote.addKeyword("Revision");
+            fallbackNote.addKeyword("Practice");
+            fallbackNote.addKeyPoint("Review key concepts regularly.");
+            fallbackNote.addKeyPoint("Practice active recall.");
+            fallbackNote.addKeyPoint("Focus on understanding important topics.");
             return fallbackNote;
         }
 
@@ -53,7 +64,40 @@ public class AIService {
         // 1. Build structured prompt for summary, keywords, and key points
         // 2. Call LLM API (throw AIServiceException on API/network/parse error)
         // 3. Parse response using plain arrays + counters and return SummaryNote
-        throw new AIServiceException("Live AI summary generation not yet implemented.");
+        String prompt =
+        """
+        Return ONLY in this format:
+
+        SUMMARY:
+        one paragraph
+
+        KEYWORDS:
+        keyword1,keyword2,keyword3
+
+        KEYPOINTS:
+        point1
+        point2
+        point3
+
+        Study Material:
+        """
+    + rawText;
+
+        AIHelper helper = new AIHelper();
+
+        String response =
+        helper.ask(prompt);
+
+        String summaryText = response;
+
+        SummaryNote note =
+                new SummaryNote(
+                        noteId,
+                        title,
+                        rawText,
+                        summaryText);
+
+        return note;
     }
 
     // ------------------------------------------------------------------------
@@ -102,7 +146,53 @@ public class AIService {
         // 1. Build structured quiz prompt requesting `questionCount` questions
         // 2. Call LLM API and parse into Question[] (MultipleChoiceQuestion / TrueFalseQuestion)
         // 3. Throw AIServiceException if response is invalid or unparseable
-        throw new AIServiceException("Live AI quiz generation not yet implemented.");
+        String prompt =
+        """
+        Generate %d multiple choice questions.
+
+        Format exactly like this:
+
+        QUESTION:
+        question text
+
+        A. option A
+        B. option B
+        C. option C
+        D. option D
+
+        ANSWER:
+        A
+
+        EXPLANATION:
+        short explanation
+        """
+        .formatted(questionCount);
+
+        AIHelper helper = new AIHelper();
+
+        String response =
+        helper.ask(
+                prompt + "\n\nStudy Material:\n" + studyMaterial);
+
+        System.out.println(response);
+
+        Question[] questions = new Question[1];
+
+        String[] options = {
+                "A. Test Option",
+                "B. Test Option",
+                "C. Test Option",
+                "D. Test Option"
+        };
+
+        questions[0] = new MultipleChoiceQuestion(
+                "Temporary AI Question",
+                options,
+                4,
+                "A",
+                "Temporary explanation");
+
+        return questions;
     }
 
     // ------------------------------------------------------------------------
@@ -130,8 +220,18 @@ public class AIService {
         // TODO (Member 3):
         // 1. Build explanation prompt using question, userAnswer, and isCorrect
         // 2. Call LLM API and return explanation text (throw AIServiceException on failure)
-        throw new AIServiceException("Live AI answer explanation not yet implemented.");
+            String prompt = "Question: " + question.getPrompt()
+        + "\nStudent Answer: " + userAnswer
+        + "\nCorrect Answer: " + question.getCorrectAnswer()
+        + "\nExplain briefly why the answer is "
+        + (isCorrect ? "correct" : "incorrect");
+
+        AIHelper helper = new AIHelper();
+
+        return helper.ask(prompt);
     }
+    
+    
+
+            
 }
-
-
