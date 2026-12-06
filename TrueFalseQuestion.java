@@ -9,7 +9,12 @@ public class TrueFalseQuestion extends Question {
         if (userAnswer == null || correctAnswer == null) {
             return false;
         }
-        return correctAnswer.trim().equalsIgnoreCase(userAnswer.trim());
+        String cleanUser = userAnswer.trim();
+        String cleanCorrect = correctAnswer.trim();
+        if (cleanUser.isEmpty() || cleanCorrect.isEmpty()) {
+            return false;
+        }
+        return cleanCorrect.equalsIgnoreCase(cleanUser);
     }
 
     private String sanitize(String text) {

@@ -5,9 +5,9 @@ public abstract class Question {
     protected String explanation;
 
     public Question(String prompt, String correctAnswer, String explanation) {
-        this.prompt = prompt;
-        this.correctAnswer = correctAnswer;
-        this.explanation = explanation;
+        this.prompt = (prompt == null) ? "" : prompt.trim();
+        this.correctAnswer = (correctAnswer == null) ? "" : correctAnswer.trim();
+        this.explanation = (explanation == null) ? "" : explanation.trim();
     }
 
     public String getPrompt() {

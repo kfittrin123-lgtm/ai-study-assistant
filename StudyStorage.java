@@ -6,10 +6,8 @@ public class StudyStorage {
 
     private SummaryNote[] notes;
     private int noteCount;
-
     private Question[] questions;
     private int questionCount;
-
     private QuizAttempt[] history;
     private int attemptCount;
 
@@ -22,6 +20,7 @@ public class StudyStorage {
         this.attemptCount = 0;
     }
 
+    // Notes management
     public void addNote(SummaryNote note) throws StorageFullException {
         if (note == null) {
             return;
@@ -40,6 +39,7 @@ public class StudyStorage {
         return noteCount;
     }
 
+    // Active quiz questions management
     public void setQuestions(Question[] newQuestions, int count)
             throws InvalidQuizConfigException, StorageFullException {
         if (newQuestions == null || count <= 0) {
@@ -52,10 +52,10 @@ public class StudyStorage {
             throw new StorageFullException("Exceeds max question capacity (" + MAX_QUESTIONS + ").");
         }
         this.questions = new Question[MAX_QUESTIONS];
+        this.questionCount = 0;
         for (int i = 0; i < count; i++) {
-            this.questions[i] = newQuestions[i];
+            this.questions[this.questionCount++] = newQuestions[i];
         }
-        this.questionCount = count;
     }
 
     public Question[] getQuestions() {
@@ -66,6 +66,7 @@ public class StudyStorage {
         return questionCount;
     }
 
+    // Quiz history management
     public void addAttempt(QuizAttempt attempt) throws StorageFullException {
         if (attempt == null) {
             return;

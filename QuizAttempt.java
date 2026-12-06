@@ -8,8 +8,8 @@ public class QuizAttempt {
     private int answerCount;
 
     public QuizAttempt(String attemptId, String quizTitle, int totalQuestions) {
-        this.attemptId = attemptId;
-        this.quizTitle = quizTitle;
+        this.attemptId = (attemptId == null) ? "" : attemptId.trim();
+        this.quizTitle = (quizTitle == null) ? "" : quizTitle.trim();
         this.totalQuestions = Math.max(0, totalQuestions);
         this.userAnswers = new String[this.totalQuestions];
         this.answerCount = 0;
@@ -18,7 +18,7 @@ public class QuizAttempt {
 
     public void recordAnswer(String answer) throws StorageFullException {
         if (answerCount >= totalQuestions) {
-            throw new StorageFullException("All question slots are already filled.");
+            throw new StorageFullException("All question slots (" + totalQuestions + ") are already filled.");
         }
         userAnswers[answerCount++] = (answer == null) ? "" : answer.trim();
     }
@@ -31,6 +31,14 @@ public class QuizAttempt {
         } else {
             this.score = score;
         }
+    }
+
+    public String getAttemptId() {
+        return attemptId;
+    }
+
+    public String getQuizTitle() {
+        return quizTitle;
     }
 
     public int getScore() {

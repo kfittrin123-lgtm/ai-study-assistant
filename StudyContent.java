@@ -1,13 +1,13 @@
-  // StudyContent.java
+// StudyContent.java
 public abstract class StudyContent {
     protected String id;
     protected String title;
     protected String rawText;
 
     public StudyContent(String id, String title, String rawText) {
-        this.id = id;
-        this.title = title;
-        this.rawText = rawText;
+        this.id = (id == null) ? "" : id.trim();
+        this.title = (title == null) ? "" : title.trim();
+        this.rawText = (rawText == null) ? "" : rawText;
     }
 
     public String getId() {
@@ -26,4 +26,3 @@ public abstract class StudyContent {
 
     public abstract String formatForFile();
 }
-
