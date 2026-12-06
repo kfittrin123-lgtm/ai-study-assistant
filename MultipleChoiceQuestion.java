@@ -32,6 +32,23 @@ public class MultipleChoiceQuestion extends Question {
         return optionCount;
     }
 
+    private String extractOptionLabel(String text) {
+        if (text == null) {
+            return "";
+        }
+        String trimmed = text.trim();
+        if (trimmed.length() == 1 && Character.isLetter(trimmed.charAt(0))) {
+            return String.valueOf(Character.toUpperCase(trimmed.charAt(0)));
+        }
+        if (trimmed.length() >= 2 && Character.isLetter(trimmed.charAt(0))) {
+            char sep = trimmed.charAt(1);
+            if (sep == '.' || sep == ')' || sep == ':') {
+                return String.valueOf(Character.toUpperCase(trimmed.charAt(0)));
+            }
+        }
+        return "";
+    }
+
     @Override
     public boolean evaluateResponse(String userAnswer) {
         if (userAnswer == null || correctAnswer == null) {
@@ -42,18 +59,12 @@ public class MultipleChoiceQuestion extends Question {
         if (cleanUser.isEmpty() || cleanCorrect.isEmpty()) {
             return false;
         }
-        // Exact match (e.g., "A. Encapsulation" or "A")
         if (cleanCorrect.equalsIgnoreCase(cleanUser)) {
             return true;
         }
-        // Support matching single-letter prefix (e.g., user selects "A" against "A. Encapsulation" or vice versa)
-        if (cleanUser.length() == 1 && cleanCorrect.length() >= 2 && cleanCorrect.charAt(1) == '.') {
-            return Character.toUpperCase(cleanUser.charAt(0)) == Character.toUpperCase(cleanCorrect.charAt(0));
-        }
-        if (cleanCorrect.length() == 1 && cleanUser.length() >= 2 && cleanUser.charAt(1) == '.') {
-            return Character.toUpperCase(cleanCorrect.charAt(0)) == Character.toUpperCase(cleanUser.charAt(0));
-        }
-        return false;
+        String userLabel = extractOptionLabel(cleanUser);
+        String correctLabel = extractOptionLabel(cleanCorrect);
+        return !userLabel.isEmpty() && userLabel.equals(correctLabel);
     }
 
     private String formatOptions() {
@@ -62,7 +73,7 @@ public class MultipleChoiceQuestion extends Question {
             if (i > 0) {
                 sb.append(";;");
             }
-            sb.append(sanitizeField(options[i]));
+            sb.append(TextSanitizer.sanitizeListItem(options[i]));
         }
         return sb.toString();
     }

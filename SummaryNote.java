@@ -63,31 +63,23 @@ public class SummaryNote extends StudyContent {
         return "SUMMARY_NOTE";
     }
 
-    private String sanitize(String text) {
-        if (text == null) {
-            return "";
-        }
-        return text.replace("|", "/").replace("\r", " ").replace("\n", " ");
-    }
-
     private String joinArray(String[] items, int count) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < count; i++) {
             if (i > 0) {
                 sb.append(";;");
             }
-            sb.append(sanitize(items[i]));
+            sb.append(TextSanitizer.sanitizeListItem(items[i]));
         }
         return sb.toString();
     }
 
     @Override
     public String formatForFile() {
-        return getContentType() + "|"
-                + sanitize(id) + "|"
-                + sanitize(title) + "|"
-                + sanitize(rawText) + "|"
-                + sanitize(summaryText) + "|"
+        return TextSanitizer.sanitizeField(id) + "|"
+                + TextSanitizer.sanitizeField(title) + "|"
+                + TextSanitizer.sanitizeField(rawText) + "|"
+                + TextSanitizer.sanitizeField(summaryText) + "|"
                 + joinArray(keywords, keywordCount) + "|"
                 + joinArray(keyPoints, pointCount);
     }

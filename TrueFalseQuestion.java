@@ -17,18 +17,11 @@ public class TrueFalseQuestion extends Question {
         return cleanCorrect.equalsIgnoreCase(cleanUser);
     }
 
-    private String sanitize(String text) {
-        if (text == null) {
-            return "";
-        }
-        return text.replace("|", "/").replace("\r", " ").replace("\n", " ");
-    }
-
     @Override
     public String formatForFile() {
         return "TF|"
-                + sanitize(prompt) + "|"
-                + sanitize(correctAnswer) + "|"
-                + sanitize(explanation);
+                + sanitizeField(prompt) + "|"
+                + sanitizeField(correctAnswer) + "|"
+                + sanitizeField(explanation);
     }
 }

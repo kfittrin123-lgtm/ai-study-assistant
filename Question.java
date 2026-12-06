@@ -23,10 +23,7 @@ public abstract class Question {
     }
 
     protected String sanitizeField(String text) {
-        if (text == null) {
-            return "";
-        }
-        return text.replace("|", "/").replace("\r", " ").replace("\n", " ");
+        return TextSanitizer.sanitizeField(text);
     }
 
     public abstract boolean evaluateResponse(String userAnswer);

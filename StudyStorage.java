@@ -31,6 +31,18 @@ public class StudyStorage {
         notes[noteCount++] = note;
     }
 
+    public boolean removeNote(int index) {
+        if (index < 0 || index >= noteCount) {
+            return false;
+        }
+        for (int i = index; i < noteCount - 1; i++) {
+            notes[i] = notes[i + 1];
+        }
+        notes[noteCount - 1] = null;
+        noteCount--;
+        return true;
+    }
+
     public SummaryNote[] getNotes() {
         return notes;
     }
@@ -51,11 +63,15 @@ public class StudyStorage {
         if (count > MAX_QUESTIONS) {
             throw new StorageFullException("Exceeds max question capacity (" + MAX_QUESTIONS + ").");
         }
-        this.questions = new Question[MAX_QUESTIONS];
-        this.questionCount = 0;
+        Question[] validated = new Question[MAX_QUESTIONS];
         for (int i = 0; i < count; i++) {
-            this.questions[this.questionCount++] = newQuestions[i];
+            if (newQuestions[i] == null) {
+                throw new InvalidQuizConfigException("Question at index " + i + " cannot be null.");
+            }
+            validated[i] = newQuestions[i];
         }
+        this.questions = validated;
+        this.questionCount = count;
     }
 
     public Question[] getQuestions() {
