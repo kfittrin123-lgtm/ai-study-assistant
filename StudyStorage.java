@@ -100,4 +100,13 @@ public class StudyStorage {
     public int getAttemptCount() {
         return attemptCount;
     }
+
+    public void clearAll() {
+        this.notes = new SummaryNote[MAX_NOTES];
+        this.noteCount = 0;
+        this.questions = new Question[MAX_QUESTIONS];
+        this.questionCount = 0;
+        this.history = new QuizAttempt[MAX_ATTEMPTS];
+        this.attemptCount = 0;
+    }
 }

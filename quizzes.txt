@@ -1,0 +1,3 @@
+MCQ|Offline MCQ #1: Select the best answer.|A. Choice 1;;B. Choice 2;;C. Choice 3;;D. Choice 4|A|Choice A is the sample correct answer in offline mode.
+TF|Offline True/False #2: Active recall helps revision.|True|Testing yourself improves retention.
+MCQ|Offline MCQ #3: Select the best answer.|A. Choice 1;;B. Choice 2;;C. Choice 3;;D. Choice 4|A|Choice A is the sample correct answer in offline mode.
