@@ -1,5 +1,4 @@
- 
- // MultipleChoiceQuestion.java
+// MultipleChoiceQuestion.java
 public class MultipleChoiceQuestion extends Question {
     private String[] options;
     private int optionCount;
@@ -11,13 +10,16 @@ public class MultipleChoiceQuestion extends Question {
             this.options = new String[0];
             this.optionCount = 0;
         } else {
-            this.options = options;
-            if (optionCount < 0) {
-                this.optionCount = 0;
-            } else if (optionCount > options.length) {
-                this.optionCount = options.length;
-            } else {
-                this.optionCount = optionCount;
+            int safeCount = optionCount;
+            if (safeCount < 0) {
+                safeCount = 0;
+            } else if (safeCount > options.length) {
+                safeCount = options.length;
+            }
+            this.options = new String[safeCount];
+            this.optionCount = 0;
+            for (int i = 0; i < safeCount; i++) {
+                this.options[this.optionCount++] = (options[i] == null) ? "" : options[i].trim();
             }
         }
     }
@@ -30,12 +32,39 @@ public class MultipleChoiceQuestion extends Question {
         return optionCount;
     }
 
+    private String extractOptionLabel(String text) {
+        if (text == null) {
+            return "";
+        }
+        String trimmed = text.trim();
+        if (trimmed.length() == 1 && Character.isLetter(trimmed.charAt(0))) {
+            return String.valueOf(Character.toUpperCase(trimmed.charAt(0)));
+        }
+        if (trimmed.length() >= 2 && Character.isLetter(trimmed.charAt(0))) {
+            char sep = trimmed.charAt(1);
+            if (sep == '.' || sep == ')' || sep == ':') {
+                return String.valueOf(Character.toUpperCase(trimmed.charAt(0)));
+            }
+        }
+        return "";
+    }
+
     @Override
     public boolean evaluateResponse(String userAnswer) {
         if (userAnswer == null || correctAnswer == null) {
             return false;
         }
-        return correctAnswer.trim().equalsIgnoreCase(userAnswer.trim());
+        String cleanUser = userAnswer.trim();
+        String cleanCorrect = correctAnswer.trim();
+        if (cleanUser.isEmpty() || cleanCorrect.isEmpty()) {
+            return false;
+        }
+        if (cleanCorrect.equalsIgnoreCase(cleanUser)) {
+            return true;
+        }
+        String userLabel = extractOptionLabel(cleanUser);
+        String correctLabel = extractOptionLabel(cleanCorrect);
+        return !userLabel.isEmpty() && userLabel.equals(correctLabel);
     }
 
     private String formatOptions() {
@@ -44,7 +73,7 @@ public class MultipleChoiceQuestion extends Question {
             if (i > 0) {
                 sb.append(";;");
             }
-            sb.append(sanitizeField(options[i]));
+            sb.append(TextSanitizer.sanitizeListItem(options[i]));
         }
         return sb.toString();
     }

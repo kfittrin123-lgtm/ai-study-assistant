@@ -9,21 +9,19 @@ public class TrueFalseQuestion extends Question {
         if (userAnswer == null || correctAnswer == null) {
             return false;
         }
-        return correctAnswer.trim().equalsIgnoreCase(userAnswer.trim());
-    }
-
-    private String sanitize(String text) {
-        if (text == null) {
-            return "";
+        String cleanUser = userAnswer.trim();
+        String cleanCorrect = correctAnswer.trim();
+        if (cleanUser.isEmpty() || cleanCorrect.isEmpty()) {
+            return false;
         }
-        return text.replace("|", "/").replace("\r", " ").replace("\n", " ");
+        return cleanCorrect.equalsIgnoreCase(cleanUser);
     }
 
     @Override
     public String formatForFile() {
         return "TF|"
-                + sanitize(prompt) + "|"
-                + sanitize(correctAnswer) + "|"
-                + sanitize(explanation);
+                + sanitizeField(prompt) + "|"
+                + sanitizeField(correctAnswer) + "|"
+                + sanitizeField(explanation);
     }
 }
