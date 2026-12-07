@@ -1,18 +1,4 @@
-// ============================================================================
-// [MEMBER 3 STARTER CONTRACT & OFFLINE FALLBACK STUBS]
-// Responsibility: Prompt engineering, LLM API integration/parsing, targeted
-//                 right/wrong answer explanations, and offline fallback mode.
-// Rules: Plain arrays + int counters ONLY (no ArrayList, HashMap, java.util.*).
-//        Return Member 1's SummaryNote and Question subclasses (MCQ / TF).
-// ============================================================================
-
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
-
+//AIService.java
 public class AIService {
     private boolean offlineFallbackMode;
 
@@ -29,209 +15,560 @@ public class AIService {
     }
 
     // ------------------------------------------------------------------------
-    // [MEMBER 3 - SUMMARY & KEYWORD EXTRACTION STUB]
+    // SUMMARY & KEYWORD EXTRACTION
     // ------------------------------------------------------------------------
-
-    /**
-     * Generates a SummaryNote populated with summaryText, keywords[], and keyPoints[].
-     * Must work in offlineFallbackMode for reliable live demos without internet.
-     */
     public SummaryNote generateSummaryAndKeywords(String noteId, String title, String rawText)
             throws EmptyMaterialException, StorageFullException, AIServiceException {
         if (rawText == null || rawText.trim().isEmpty()) {
             throw new EmptyMaterialException("Cannot summarize empty study notes.");
         }
-
+        String cleanTitle = (title == null || title.trim().isEmpty()) ? "Study Note" : title.trim();
         if (offlineFallbackMode) {
-            // TODO (Member 3): Customize offline fallback summary, keywords, and key points
-            SummaryNote fallbackNote = new SummaryNote(
-                    noteId,
-                    title,
-                    rawText,
-                    "Offline fallback summary for: " + title
-            );
-            fallbackNote.addKeyword("Study");
-            fallbackNote.addKeyword("Learning");
-            fallbackNote.addKeyword("Revision");
-            fallbackNote.addKeyword("Practice");
-            fallbackNote.addKeyPoint("Review key concepts regularly.");
-            fallbackNote.addKeyPoint("Practice active recall.");
-            fallbackNote.addKeyPoint("Focus on understanding important topics.");
-            return fallbackNote;
+            return buildOfflineSummaryNote(noteId, cleanTitle, rawText);
+        }
+        String prompt =
+                "Summarize the study material and extract key study aids.\n"
+                + "Return ONLY in this exact format:\n"
+                + "SUMMARY:\n"
+                + "one concise summary paragraph based strictly on the material\n"
+                + "KEYWORDS:\n"
+                + "keyword1, keyword2, keyword3, keyword4\n"
+                + "KEYPOINTS:\n"
+                + "key point 1\n"
+                + "key point 2\n"
+                + "key point 3\n\n"
+                + "Title: " + cleanTitle + "\n"
+                + "Study Material:\n" + rawText;
+        AIHelper helper = new AIHelper();
+        String response = helper.ask(prompt);
+        return parseSummaryResponse(noteId, cleanTitle, rawText, response);
+    }
+
+    private SummaryNote buildOfflineSummaryNote(String noteId, String title, String rawText)
+            throws StorageFullException {
+        String[] sentences = splitSentences(rawText);
+        StringBuilder summaryBuilder = new StringBuilder();
+        int maxSummarySentences = Math.min(2, sentences.length);
+        for (int i = 0; i < maxSummarySentences; i++) {
+            if (i > 0) {
+                summaryBuilder.append(" ");
+            }
+            summaryBuilder.append(sentences[i].trim());
+        }
+        String summary = summaryBuilder.length() > 0
+                ? summaryBuilder.toString()
+                : "Key overview for '" + title + "' based on provided study notes.";
+        SummaryNote note = new SummaryNote(noteId, title, rawText, summary);
+        String[] extractedKeywords = extractTopKeywords(rawText, title, SummaryNote.MAX_KEYWORDS);
+        int kwLimit = Math.min(5, extractedKeywords.length);
+        for (int i = 0; i < kwLimit; i++) {
+            note.addKeyword(extractedKeywords[i]);
+        }
+        int kpLimit = Math.min(3, Math.min(sentences.length, SummaryNote.MAX_KEY_POINTS));
+        if (kpLimit > 0) {
+            for (int i = 0; i < kpLimit; i++) {
+                note.addKeyPoint(sentences[i].trim());
+            }
+        } else {
+            note.addKeyPoint("Review core definitions and examples in '" + title + "'.");
+        }
+        return note;
+    }
+
+    private SummaryNote parseSummaryResponse(String noteId, String title, String rawText, String response)
+            throws AIServiceException, StorageFullException {
+        if (response == null || response.trim().isEmpty()) {
+            throw new AIServiceException("Empty summary response from AI service.");
+        }
+        String[] lines = splitLines(response);
+        String section = "";
+        StringBuilder summaryBuf = new StringBuilder();
+        String[] keywords = new String[SummaryNote.MAX_KEYWORDS];
+        int keywordCount = 0;
+        String[] keyPoints = new String[SummaryNote.MAX_KEY_POINTS];
+        int pointCount = 0;
+
+        for (int i = 0; i < lines.length; i++) {
+            String trimmed = stripMarkdownPrefix(lines[i].trim());
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            String upper = trimmed.toUpperCase();
+            if (upper.startsWith("SUMMARY:")) {
+                section = "SUMMARY";
+                String rest = stripMarkdownPrefix(trimmed.substring(8).trim());
+                if (!rest.isEmpty()) {
+                    if (summaryBuf.length() > 0) {
+                        summaryBuf.append(" ");
+                    }
+                    summaryBuf.append(rest);
+                }
+            } else if (upper.startsWith("KEYWORDS:")) {
+                section = "KEYWORDS";
+                String rest = stripMarkdownPrefix(trimmed.substring(9).trim());
+                if (!rest.isEmpty()) {
+                    keywordCount = addCommaSeparatedItems(rest, keywords, keywordCount);
+                }
+            } else if (upper.startsWith("KEYPOINTS:") || upper.startsWith("KEY POINTS:")) {
+                section = "KEYPOINTS";
+                int colonIdx = trimmed.indexOf(':');
+                String rest = (colonIdx >= 0)
+                        ? stripBulletPrefix(stripMarkdownPrefix(trimmed.substring(colonIdx + 1).trim()))
+                        : "";
+                if (!rest.isEmpty() && pointCount < SummaryNote.MAX_KEY_POINTS) {
+                    keyPoints[pointCount++] = rest;
+                }
+            } else if ("SUMMARY".equals(section)) {
+                if (summaryBuf.length() > 0) {
+                    summaryBuf.append(" ");
+                }
+                summaryBuf.append(trimmed);
+            } else if ("KEYWORDS".equals(section)) {
+                keywordCount = addCommaSeparatedItems(trimmed, keywords, keywordCount);
+            } else if ("KEYPOINTS".equals(section)) {
+                if (pointCount < SummaryNote.MAX_KEY_POINTS) {
+                    String cleanedPoint = stripBulletPrefix(trimmed);
+                    if (!cleanedPoint.isEmpty()) {
+                        keyPoints[pointCount++] = cleanedPoint;
+                    }
+                }
+            }
         }
 
-        // TODO (Member 3):
-        // 1. Build structured prompt for summary, keywords, and key points
-        // 2. Call LLM API (throw AIServiceException on API/network/parse error)
-        // 3. Parse response using plain arrays + counters and return SummaryNote
-        String prompt =
-        """
-        Return ONLY in this format:
-
-        SUMMARY:
-        one paragraph
-
-        KEYWORDS:
-        keyword1,keyword2,keyword3
-
-        KEYPOINTS:
-        point1
-        point2
-        point3
-
-        Study Material:
-        """
-    + rawText;
-
-        AIHelper helper = new AIHelper();
-
-        String response =
-        helper.ask(prompt);
-
-        String summaryText = response;
-
-        SummaryNote note =
-                new SummaryNote(
-                        noteId,
-                        title,
-                        rawText,
-                        summaryText);
-
+        String finalSummary = summaryBuf.toString().trim();
+        if (finalSummary.isEmpty()) {
+            throw new AIServiceException("Could not parse SUMMARY section from AI response.");
+        }
+        SummaryNote note = new SummaryNote(noteId, title, rawText, finalSummary);
+        for (int i = 0; i < keywordCount; i++) {
+            note.addKeyword(keywords[i]);
+        }
+        for (int i = 0; i < pointCount; i++) {
+            note.addKeyPoint(keyPoints[i]);
+        }
         return note;
     }
 
     // ------------------------------------------------------------------------
-    // [MEMBER 3 - QUIZ GENERATION STUB]
+    // QUIZ GENERATION (MIXED MCQ & TRUE/FALSE)
     // ------------------------------------------------------------------------
-
-    /**
-     * Generates an array of Question objects (MultipleChoiceQuestion / TrueFalseQuestion)
-     * of exact length `questionCount`.
-     */
     public Question[] generateQuiz(String studyMaterial, int questionCount)
             throws InvalidQuizConfigException, AIServiceException {
         if (studyMaterial == null || studyMaterial.trim().isEmpty() || questionCount <= 0) {
             throw new InvalidQuizConfigException("Valid study material and positive question count required.");
         }
-
         if (offlineFallbackMode) {
-            // TODO (Member 3): Improve offline fallback questions as needed
-            Question[] questions = new Question[questionCount];
-            for (int i = 0; i < questionCount; i++) {
-                if (i % 2 == 0) {
-                    String[] options = new String[4];
-                    options[0] = "A. Choice 1";
-                    options[1] = "B. Choice 2";
-                    options[2] = "C. Choice 3";
-                    options[3] = "D. Choice 4";
-                    questions[i] = new MultipleChoiceQuestion(
-                            "Offline MCQ #" + (i + 1) + ": Select the best answer.",
-                            options,
-                            4,
-                            "A",
-                            "Choice A is the sample correct answer in offline mode."
+            return buildOfflineQuiz(studyMaterial, questionCount);
+        }
+        String prompt =
+                "Generate exactly " + questionCount + " study questions based on the material below.\n"
+                + "Alternate between Multiple Choice (TYPE: MCQ) and True/False (TYPE: TF) when possible.\n"
+                + "Follow this exact format for every question:\n"
+                + "TYPE: MCQ\n"
+                + "QUESTION: question prompt\n"
+                + "A. option A\n"
+                + "B. option B\n"
+                + "C. option C\n"
+                + "D. option D\n"
+                + "ANSWER: A\n"
+                + "EXPLANATION: brief reason\n"
+                + "---\n"
+                + "For True/False use:\n"
+                + "TYPE: TF\n"
+                + "QUESTION: statement to evaluate\n"
+                + "ANSWER: True\n"
+                + "EXPLANATION: brief reason\n"
+                + "---\n\n"
+                + "Study Material:\n" + studyMaterial;
+        AIHelper helper = new AIHelper();
+        String response = helper.ask(prompt);
+        return parseQuizResponse(response, questionCount);
+    }
+
+    private Question[] buildOfflineQuiz(String studyMaterial, int questionCount) {
+        String[] sentences = splitSentences(studyMaterial);
+        String[] topTerms = extractTopKeywords(studyMaterial, "", 4);
+        String[] labels = {"A", "B", "C", "D"};
+        Question[] questions = new Question[questionCount];
+
+        for (int i = 0; i < questionCount; i++) {
+            String term = (topTerms.length > 0)
+                    ? topTerms[i % topTerms.length]
+                    : "this topic";
+            String baseSentence = (sentences.length > 0)
+                    ? sentences[i % sentences.length].trim()
+                    : studyMaterial.trim();
+            String shortSentence = baseSentence.length() > 130
+                    ? baseSentence.substring(0, 130).trim() + "..."
+                    : baseSentence;
+
+            if (i % 2 == 0) {
+                int correctIdx = i % 4;
+                String correctLetter = labels[correctIdx];
+                String[] options = new String[4];
+                int distractorNum = 1;
+                for (int optIdx = 0; optIdx < 4; optIdx++) {
+                    if (optIdx == correctIdx) {
+                        options[optIdx] = labels[optIdx] + ". Directly relates to " + term + " in the study notes";
+                    } else {
+                        if (distractorNum == 1) {
+                            options[optIdx] = labels[optIdx] + ". Contradicts the stated facts about " + term;
+                        } else if (distractorNum == 2) {
+                            options[optIdx] = labels[optIdx] + ". Unrelated concept not covered in the material";
+                        } else {
+                            options[optIdx] = labels[optIdx] + ". Applies only outside the given notes";
+                        }
+                        distractorNum++;
+                    }
+                }
+                questions[i] = new MultipleChoiceQuestion(
+                        "According to your notes, which statement best matches '" + term + "'?",
+                        options,
+                        4,
+                        correctLetter,
+                        "Option " + correctLetter + " matches the note details for '" + term + "'."
+                );
+            } else {
+                boolean makeFalseStatement = (i % 4 == 3) && (topTerms.length >= 2);
+                if (makeFalseStatement) {
+                    String otherTerm = topTerms[(i + 1) % topTerms.length];
+                    questions[i] = new TrueFalseQuestion(
+                            "True or False: '" + term + "' and '" + otherTerm + "' have identical meanings in your notes.",
+                            "False",
+                            "'" + term + "' and '" + otherTerm + "' represent distinct items in your notes."
                     );
                 } else {
                     questions[i] = new TrueFalseQuestion(
-                            "Offline True/False #" + (i + 1) + ": Active recall helps revision.",
+                            "True or False: " + shortSentence,
                             "True",
-                            "Testing yourself improves retention."
+                            "This statement is drawn from your entered study notes."
                     );
                 }
             }
-            return questions;
         }
-
-        // TODO (Member 3):
-        // 1. Build structured quiz prompt requesting `questionCount` questions
-        // 2. Call LLM API and parse into Question[] (MultipleChoiceQuestion / TrueFalseQuestion)
-        // 3. Throw AIServiceException if response is invalid or unparseable
-        String prompt =
-        """
-        Generate %d multiple choice questions.
-
-        Format exactly like this:
-
-        QUESTION:
-        question text
-
-        A. option A
-        B. option B
-        C. option C
-        D. option D
-
-        ANSWER:
-        A
-
-        EXPLANATION:
-        short explanation
-        """
-        .formatted(questionCount);
-
-        AIHelper helper = new AIHelper();
-
-        String response =
-        helper.ask(
-                prompt + "\n\nStudy Material:\n" + studyMaterial);
-
-        System.out.println(response);
-
-        Question[] questions = new Question[1];
-
-        String[] options = {
-                "A. Test Option",
-                "B. Test Option",
-                "C. Test Option",
-                "D. Test Option"
-        };
-
-        questions[0] = new MultipleChoiceQuestion(
-                "Temporary AI Question",
-                options,
-                4,
-                "A",
-                "Temporary explanation");
-
         return questions;
     }
 
-    // ------------------------------------------------------------------------
-    // [MEMBER 3 - ANSWER EXPLANATION STUB]
-    // ------------------------------------------------------------------------
+    private Question[] parseQuizResponse(String response, int expectedCount) throws AIServiceException {
+        if (response == null || response.trim().isEmpty()) {
+            throw new AIServiceException("Empty quiz response from AI service.");
+        }
+        String[] lines = splitLines(response);
+        Question[] parsed = new Question[expectedCount];
+        int parsedCount = 0;
+        String currentType = "";
+        String currentPrompt = "";
+        String[] currentOptions = new String[4];
+        int currentOptionCount = 0;
+        String currentAnswer = "";
+        String currentExplanation = "";
 
-    /**
-     * Explains why the user's answer is right or wrong for active recall feedback.
-     */
+        for (int i = 0; i <= lines.length; i++) {
+            String rawLine = (i < lines.length) ? stripMarkdownPrefix(lines[i].trim()) : "---";
+            boolean isSeparator = "---".equals(rawLine)
+                    || (i < lines.length && rawLine.toUpperCase().startsWith("TYPE:") && !currentPrompt.isEmpty());
+            if (isSeparator) {
+                if (!currentPrompt.isEmpty() || !currentAnswer.isEmpty()) {
+                    if (parsedCount < expectedCount) {
+                        Question built = buildQuestionFromBlock(
+                                currentType, currentPrompt, currentOptions, currentOptionCount,
+                                currentAnswer, currentExplanation
+                        );
+                        if (built == null) {
+                            throw new AIServiceException("Unparseable question block in AI quiz response.");
+                        }
+                        parsed[parsedCount++] = built;
+                    }
+                    currentType = "";
+                    currentPrompt = "";
+                    currentOptions = new String[4];
+                    currentOptionCount = 0;
+                    currentAnswer = "";
+                    currentExplanation = "";
+                }
+                if (i == lines.length || "---".equals(rawLine)) {
+                    continue;
+                }
+            }
+            if (rawLine.isEmpty()) {
+                continue;
+            }
+            String upper = rawLine.toUpperCase();
+            if (upper.startsWith("TYPE:")) {
+                currentType = stripMarkdownPrefix(rawLine.substring(5).trim()).toUpperCase();
+            } else if (upper.startsWith("QUESTION:")) {
+                currentPrompt = stripMarkdownPrefix(rawLine.substring(9).trim());
+            } else if (upper.startsWith("ANSWER:")) {
+                currentAnswer = stripMarkdownPrefix(rawLine.substring(7).trim());
+            } else if (upper.startsWith("EXPLANATION:")) {
+                currentExplanation = stripMarkdownPrefix(rawLine.substring(12).trim());
+            } else if (isOptionLine(rawLine) && currentOptionCount < 4) {
+                currentOptions[currentOptionCount++] = rawLine;
+            }
+        }
+
+        if (parsedCount < expectedCount) {
+            throw new AIServiceException(
+                    "Expected " + expectedCount + " parsed questions, but got " + parsedCount + "."
+            );
+        }
+        return parsed;
+    }
+
+    private Question buildQuestionFromBlock(String type, String prompt, String[] options,
+                                           int optionCount, String answer, String explanation) {
+        if (prompt == null || prompt.trim().isEmpty() || answer == null || answer.trim().isEmpty()) {
+            return null;
+        }
+        String safeExplanation = (explanation == null || explanation.trim().isEmpty())
+                ? "Review the study material for this concept."
+                : explanation.trim();
+        String trimmedAnswer = answer.trim();
+        boolean isTrueFalse = "TF".equals(type) || "TRUE/FALSE".equals(type)
+                || "TRUEFALSE".equals(type)
+                || (("True".equalsIgnoreCase(trimmedAnswer) || "False".equalsIgnoreCase(trimmedAnswer))
+                && optionCount == 0);
+        if (isTrueFalse) {
+            if ("True".equalsIgnoreCase(trimmedAnswer)) {
+                return new TrueFalseQuestion(prompt.trim(), "True", safeExplanation);
+            }
+            if ("False".equalsIgnoreCase(trimmedAnswer)) {
+                return new TrueFalseQuestion(prompt.trim(), "False", safeExplanation);
+            }
+            return null;
+        }
+        if (optionCount < 2) {
+            return null;
+        }
+        return new MultipleChoiceQuestion(prompt.trim(), options, optionCount, trimmedAnswer, safeExplanation);
+    }
+
+    // ------------------------------------------------------------------------
+    // ANSWER EXPLANATION
+    // ------------------------------------------------------------------------
     public String explainAnswer(Question question, String userAnswer, boolean isCorrect)
             throws AIServiceException {
         if (question == null) {
             throw new AIServiceException("Question cannot be null when generating explanation.");
         }
+        boolean isUnanswered = (userAnswer == null || userAnswer.trim().isEmpty());
+        String displayAnswer = isUnanswered ? "Unanswered" : userAnswer.trim();
 
         if (offlineFallbackMode) {
-            // TODO (Member 3): Refine right/wrong feedback phrasing for offline mode
-            if (isCorrect) {
-                return "Correct! " + question.getExplanation();
+            if (isUnanswered) {
+                return "Unanswered - expected answer is '" + question.getCorrectAnswer()
+                        + "'. " + question.getExplanation();
             }
-            return "Incorrect (your answer: " + userAnswer + "). Expected: "
-                    + question.getCorrectAnswer() + ". " + question.getExplanation();
+            if (isCorrect) {
+                return "Correct (" + displayAnswer + ")! " + question.getExplanation()
+                        + " [Question: " + question.getPrompt() + "]";
+            }
+            return "Not quite - you selected '" + displayAnswer + "', while the expected answer is '"
+                    + question.getCorrectAnswer() + "'. " + question.getExplanation();
         }
 
-        // TODO (Member 3):
-        // 1. Build explanation prompt using question, userAnswer, and isCorrect
-        // 2. Call LLM API and return explanation text (throw AIServiceException on failure)
-            String prompt = "Question: " + question.getPrompt()
-        + "\nStudent Answer: " + userAnswer
-        + "\nCorrect Answer: " + question.getCorrectAnswer()
-        + "\nExplain briefly why the answer is "
-        + (isCorrect ? "correct" : "incorrect");
-
+        String prompt =
+                "You are a concise study tutor.\n"
+                + "Question: " + question.getPrompt() + "\n"
+                + "Student Answer: " + displayAnswer + "\n"
+                + "Correct Answer: " + question.getCorrectAnswer() + "\n"
+                + "Status: " + (isUnanswered ? "UNANSWERED" : (isCorrect ? "CORRECT" : "INCORRECT")) + "\n"
+                + "Explain clearly and briefly why the student's answer is "
+                + (isUnanswered ? "unanswered and how to reach the right answer."
+                        : (isCorrect ? "correct." : "incorrect and how to reach the right answer."));
         AIHelper helper = new AIHelper();
-
-        return helper.ask(prompt);
+        String reply = helper.ask(prompt);
+        if (reply == null || reply.trim().isEmpty()) {
+            throw new AIServiceException("Empty explanation received from AI service.");
+        }
+        return reply.trim();
     }
-    
-    
 
-            
+    // ------------------------------------------------------------------------
+    // PLAIN-ARRAY STRING & TEXT HELPERS (NO JAVA COLLECTIONS)
+    // ------------------------------------------------------------------------
+    private String stripMarkdownPrefix(String text) {
+        if (text == null) {
+            return "";
+        }
+        String s = text.replace("**", "").trim();
+        while (!s.isEmpty() && (s.charAt(0) == '*' || s.charAt(0) == '#')) {
+            s = s.substring(1).trim();
+        }
+        while (!s.isEmpty() && s.charAt(s.length() - 1) == '*') {
+            s = s.substring(0, s.length() - 1).trim();
+        }
+        return s;
+    }
+
+    private String[] splitLines(String text) {
+        if (text == null || text.isEmpty()) {
+            return new String[0];
+        }
+        String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
+        int count = 1;
+        for (int i = 0; i < normalized.length(); i++) {
+            if (normalized.charAt(i) == '\n') {
+                count++;
+            }
+        }
+        String[] lines = new String[count];
+        int start = 0;
+        int idx = 0;
+        for (int i = 0; i < normalized.length(); i++) {
+            if (normalized.charAt(i) == '\n') {
+                lines[idx++] = normalized.substring(start, i);
+                start = i + 1;
+            }
+        }
+        lines[idx] = normalized.substring(start);
+        return lines;
+    }
+
+    private String[] splitSentences(String text) {
+        if (text == null || text.trim().isEmpty()) {
+            return new String[0];
+        }
+        String cleaned = text.replace('\r', ' ').replace('\n', ' ').trim();
+        int count = 0;
+        int start = 0;
+        for (int i = 0; i < cleaned.length(); i++) {
+            char c = cleaned.charAt(i);
+            if (c == '.' || c == '!' || c == '?') {
+                if (cleaned.substring(start, i).trim().length() > 0) {
+                    count++;
+                }
+                start = i + 1;
+            }
+        }
+        if (start < cleaned.length() && cleaned.substring(start).trim().length() > 0) {
+            count++;
+        }
+        if (count == 0) {
+            return new String[]{cleaned};
+        }
+        String[] result = new String[count];
+        int idx = 0;
+        start = 0;
+        for (int i = 0; i < cleaned.length(); i++) {
+            char c = cleaned.charAt(i);
+            if (c == '.' || c == '!' || c == '?') {
+                String seg = cleaned.substring(start, i).trim();
+                if (!seg.isEmpty()) {
+                    result[idx++] = seg + c;
+                }
+                start = i + 1;
+            }
+        }
+        if (start < cleaned.length()) {
+            String tail = cleaned.substring(start).trim();
+            if (!tail.isEmpty()) {
+                result[idx++] = tail;
+            }
+        }
+        return result;
+    }
+
+    private int addCommaSeparatedItems(String line, String[] target, int currentCount) {
+        int start = 0;
+        int count = currentCount;
+        for (int i = 0; i <= line.length(); i++) {
+            if (i == line.length() || line.charAt(i) == ',') {
+                String item = stripBulletPrefix(stripMarkdownPrefix(line.substring(start, i).trim()));
+                if (!item.isEmpty() && count < target.length) {
+                    target[count++] = item;
+                }
+                start = i + 1;
+            }
+        }
+        return count;
+    }
+
+    private String stripBulletPrefix(String text) {
+        if (text == null) {
+            return "";
+        }
+        String s = text.trim();
+        if (s.startsWith("- ") || s.startsWith("* ") || s.startsWith("• ")) {
+            return s.substring(2).trim();
+        }
+        return s;
+    }
+
+    private boolean isOptionLine(String line) {
+        if (line == null || line.length() < 3) {
+            return false;
+        }
+        char first = Character.toUpperCase(line.charAt(0));
+        char sep = line.charAt(1);
+        return (first == 'A' || first == 'B' || first == 'C' || first == 'D')
+                && (sep == '.' || sep == ')' || sep == ':');
+    }
+
+    private String[] extractTopKeywords(String text, String fallbackTitle, int maxCount) {
+        String safeTitle = (fallbackTitle == null) ? "" : fallbackTitle;
+        String combined = (safeTitle + " " + (text == null ? "" : text))
+                .replaceAll("[^A-Za-z0-9 ]", " ");
+        String[] rawTokens = splitBySpace(combined);
+        String[] found = new String[maxCount];
+        int foundCount = 0;
+        for (int i = 0; i < rawTokens.length && foundCount < maxCount; i++) {
+            String token = rawTokens[i].trim();
+            if (token.length() < 4 || isCommonStopWord(token)) {
+                continue;
+            }
+            boolean duplicate = false;
+            for (int j = 0; j < foundCount; j++) {
+                if (found[j].equalsIgnoreCase(token)) {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate) {
+                found[foundCount++] = token;
+            }
+        }
+        if (foundCount == 0 && !safeTitle.trim().isEmpty()) {
+            found[foundCount++] = safeTitle.trim();
+        }
+        String[] result = new String[foundCount];
+        for (int i = 0; i < foundCount; i++) {
+            result[i] = found[i];
+        }
+        return result;
+    }
+
+    private String[] splitBySpace(String text) {
+        if (text == null || text.trim().isEmpty()) {
+            return new String[0];
+        }
+        String trimmed = text.trim();
+        int count = 1;
+        for (int i = 0; i < trimmed.length(); i++) {
+            if (trimmed.charAt(i) == ' ') {
+                count++;
+            }
+        }
+        String[] parts = new String[count];
+        int start = 0;
+        int idx = 0;
+        for (int i = 0; i < trimmed.length(); i++) {
+            if (trimmed.charAt(i) == ' ') {
+                parts[idx++] = trimmed.substring(start, i);
+                start = i + 1;
+            }
+        }
+        parts[idx] = trimmed.substring(start);
+        return parts;
+    }
+
+    private boolean isCommonStopWord(String word) {
+        String lower = word.toLowerCase();
+        return "this".equals(lower) || "that".equals(lower) || "with".equals(lower)
+                || "from".equals(lower) || "have".equals(lower) || "into".equals(lower)
+                || "when".equals(lower) || "what".equals(lower) || "which".equals(lower)
+                || "were".equals(lower) || "been".equals(lower) || "they".equals(lower)
+                || "their".equals(lower) || "there".equals(lower) || "about".equals(lower)
+                || "study".equals(lower) || "notes".equals(lower);
+    }
 }
