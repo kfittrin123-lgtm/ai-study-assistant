@@ -1,15 +1,4 @@
-// ============================================================================
-// [MEMBER 4 STARTER CONTRACT & TWO-SCREEN GUI STUB]
-// Responsibility: Two-screen GUI frontend (1. Summarize & Extract, 2. Quiz &
-//                 Explain), catching custom exceptions into clean user alerts,
-//                 and connecting all user actions to Member 1/2/3 backend classes.
-// Rules:
-//   1. Plain arrays + int counters ONLY (no ArrayList, HashMap, java.util.*).
-//   2. Use ONLY the approved hex color palette (#1E293B, #64748B, #38BDF8,
-//      #F8FAFC, #FFFFFF, #E2E8F0, #F1F5F9, #0F172A).
-//   3. Zero overlapping/cramped UI elements; clean tab/screen switching.
-// ============================================================================
-
+// StudyAssistantApp.java
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
@@ -32,7 +21,7 @@ import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 
 public class StudyAssistantApp extends JFrame {
-    // --- [MEMBER 4 - MANDATORY COLOR PALETTE CONSTANTS] ---
+    // --- [MANDATORY COLOR PALETTE CONSTANTS] ---
     public static final Color COLOR_PRIMARY_NAVY = Color.decode("#1E293B");
     public static final Color COLOR_SLATE_GRAY   = Color.decode("#64748B");
     public static final Color COLOR_SKY_ACCENT     = Color.decode("#38BDF8");
@@ -42,7 +31,7 @@ public class StudyAssistantApp extends JFrame {
     public static final Color COLOR_TINT_FILL    = Color.decode("#F1F5F9");
     public static final Color COLOR_DARK_TEXT    = Color.decode("#0F172A");
 
-    // --- [BACKEND CONNECTIONS (MEMBERS 1, 2, AND 3)] ---
+    // --- [BACKEND CONNECTIONS] ---
     private final StudyStorage storage;
     private final PersistenceManager persistenceManager;
     private final AIService aiService;
@@ -52,6 +41,7 @@ public class StudyAssistantApp extends JFrame {
     private JPanel contentCards;
     private JButton navSummarizeBtn;
     private JButton navQuizBtn;
+    private JButton aiModeToggleBtn;
 
     // --- [SCREEN 1: SUMMARIZE & EXTRACT COMPONENTS] ---
     private JTextField noteTitleField;
@@ -67,32 +57,24 @@ public class StudyAssistantApp extends JFrame {
     private ButtonGroup optionGroup;
     private JTextArea explanationOutputArea;
     private JLabel quizProgressLabel;
-
     private String[] currentUserAnswers;
     private int currentQuestionIndex;
 
     public StudyAssistantApp() {
-        // Initialize backend dependencies (offlineFallbackMode = true for safe UI testing)
         this.storage = new StudyStorage();
         this.persistenceManager = new PersistenceManager();
-        this.aiService = new AIService(true);
-
+        this.aiService = new AIService(false);
         this.currentUserAnswers = new String[StudyStorage.MAX_QUESTIONS];
         this.currentQuestionIndex = 0;
 
-        // Reload saved .txt files on startup (Member 2 contract)
         loadSavedDataOnStartup();
-
-        // Build UI frame and screens
         initWindow();
         initSidebarNavigation();
         initScreens();
+        updateAiModeButtonLabel();
         switchScreen("SUMMARIZE");
     }
 
-    // ------------------------------------------------------------------------
-    // [MEMBER 4 - STARTUP PERSISTENCE HOOK]
-    // ------------------------------------------------------------------------
     private void loadSavedDataOnStartup() {
         try {
             persistenceManager.loadAllFromFiles(storage);
@@ -101,9 +83,6 @@ public class StudyAssistantApp extends JFrame {
         }
     }
 
-    // ------------------------------------------------------------------------
-    // [MEMBER 4 - WINDOW & NAVIGATION LAYOUT]
-    // ------------------------------------------------------------------------
     private void initWindow() {
         setTitle("AI Study Assistant — Smart Summarizer & Adaptive Quiz Tutor");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -117,7 +96,7 @@ public class StudyAssistantApp extends JFrame {
     private void initSidebarNavigation() {
         JPanel sidebar = new JPanel();
         sidebar.setBackground(COLOR_PRIMARY_NAVY);
-        sidebar.setPreferredSize(new Dimension(210, 700));
+        sidebar.setPreferredSize(new Dimension(220, 700));
         sidebar.setLayout(new GridLayout(8, 1, 10, 12));
         sidebar.setBorder(BorderFactory.createEmptyBorder(24, 16, 24, 16));
 
@@ -127,15 +106,34 @@ public class StudyAssistantApp extends JFrame {
 
         navSummarizeBtn = createNavButton("Summarize & Extract");
         navQuizBtn = createNavButton("Quiz & Explain");
+        aiModeToggleBtn = createNavButton("AI Mode: Live");
 
         navSummarizeBtn.addActionListener(e -> switchScreen("SUMMARIZE"));
         navQuizBtn.addActionListener(e -> switchScreen("QUIZ"));
+        aiModeToggleBtn.addActionListener(e -> toggleAiMode());
 
         sidebar.add(brandLabel);
         sidebar.add(navSummarizeBtn);
         sidebar.add(navQuizBtn);
-
+        sidebar.add(aiModeToggleBtn);
         add(sidebar, BorderLayout.WEST);
+    }
+
+    private void toggleAiMode() {
+        boolean nextOffline = !aiService.isOfflineFallbackMode();
+        aiService.setOfflineFallbackMode(nextOffline);
+        updateAiModeButtonLabel();
+    }
+
+    private void updateAiModeButtonLabel() {
+        if (aiModeToggleBtn == null) {
+            return;
+        }
+        if (aiService.isOfflineFallbackMode()) {
+            aiModeToggleBtn.setText("AI Mode: Offline");
+        } else {
+            aiModeToggleBtn.setText("AI Mode: Live");
+        }
     }
 
     private JButton createNavButton(String label) {
@@ -163,35 +161,24 @@ public class StudyAssistantApp extends JFrame {
         }
     }
 
-    // ------------------------------------------------------------------------
-    // [MEMBER 4 - TWO-SCREEN CARD CONTAINER]
-    // ------------------------------------------------------------------------
     private void initScreens() {
         cardLayout = new CardLayout();
         contentCards = new JPanel(cardLayout);
         contentCards.setBackground(COLOR_BG_OFFWHITE);
-
         contentCards.add(buildSummarizeScreen(), "SUMMARIZE");
         contentCards.add(buildQuizScreen(), "QUIZ");
-
         add(contentCards, BorderLayout.CENTER);
     }
 
-    // ------------------------------------------------------------------------
-    // [SCREEN 1: SUMMARIZE & EXTRACT UI STUB]
-    // ------------------------------------------------------------------------
     private JPanel buildSummarizeScreen() {
         JPanel screen = new JPanel(new GridLayout(1, 2, 20, 0));
         screen.setBackground(COLOR_BG_OFFWHITE);
         screen.setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
 
-        // Left Card: Input Notes
         JPanel inputCard = createCardPanel();
         inputCard.setLayout(new BorderLayout(10, 12));
-
         noteTitleField = new JTextField("Lecture Note 1");
         noteTitleField.setBorder(BorderFactory.createTitledBorder("Topic / Note Title"));
-
         rawNotesArea = new JTextArea();
         rawNotesArea.setLineWrap(true);
         rawNotesArea.setWrapStyleWord(true);
@@ -207,14 +194,11 @@ public class StudyAssistantApp extends JFrame {
         inputCard.add(new JScrollPane(rawNotesArea), BorderLayout.CENTER);
         inputCard.add(generateBtn, BorderLayout.SOUTH);
 
-        // Right Card: Summary, Keywords & Important Concepts
         JPanel outputCard = createCardPanel();
         outputCard.setLayout(new GridLayout(3, 1, 10, 12));
-
         summaryOutputArea = createReadOnlyOutputArea("Summary");
         keywordsOutputArea = createReadOnlyOutputArea("Key Keywords");
         keyPointsOutputArea = createReadOnlyOutputArea("Important Concepts");
-
         outputCard.add(new JScrollPane(summaryOutputArea));
         outputCard.add(new JScrollPane(keywordsOutputArea));
         outputCard.add(new JScrollPane(keyPointsOutputArea));
@@ -224,19 +208,14 @@ public class StudyAssistantApp extends JFrame {
         return screen;
     }
 
-    // ------------------------------------------------------------------------
-    // [SCREEN 2: QUIZ & EXPLAIN UI STUB]
-    // ------------------------------------------------------------------------
     private JPanel buildQuizScreen() {
         JPanel screen = new JPanel(new BorderLayout(16, 16));
         screen.setBackground(COLOR_BG_OFFWHITE);
         screen.setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
 
-        // Top Bar: Question Count & Generate Quiz Button
         JPanel topBar = createCardPanel();
         topBar.setLayout(new BorderLayout(12, 0));
-
-        Integer[] counts = {1, 2, 3, 4, 5};
+        Integer[] counts = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
         questionCountCombo = new JComboBox<>(counts);
         questionCountCombo.setSelectedItem(3);
 
@@ -258,10 +237,8 @@ public class StudyAssistantApp extends JFrame {
         topBar.add(quizProgressLabel, BorderLayout.WEST);
         topBar.add(controls, BorderLayout.EAST);
 
-        // Center Card: Active Question, Options, and AI Explanation
         JPanel questionCard = createCardPanel();
         questionCard.setLayout(new BorderLayout(12, 12));
-
         quizQuestionLabel = new JLabel("Click 'Generate Quiz From Notes' to start.");
         quizQuestionLabel.setFont(new Font("SansSerif", Font.BOLD, 15));
         quizQuestionLabel.setForeground(COLOR_DARK_TEXT);
@@ -281,20 +258,16 @@ public class StudyAssistantApp extends JFrame {
         }
 
         explanationOutputArea = createReadOnlyOutputArea("AI Explanation");
-
         questionCard.add(quizQuestionLabel, BorderLayout.NORTH);
         questionCard.add(optionsPanel, BorderLayout.CENTER);
         questionCard.add(new JScrollPane(explanationOutputArea), BorderLayout.SOUTH);
 
-        // Bottom Bar: Previous, Check Answer, Next, Submit Quiz
         JPanel bottomBar = new JPanel(new GridLayout(1, 4, 12, 0));
         bottomBar.setBackground(COLOR_BG_OFFWHITE);
-
         JButton prevBtn = new JButton("Previous");
         JButton checkBtn = new JButton("Explain My Answer");
         JButton nextBtn = new JButton("Next Question");
         JButton submitBtn = new JButton("Submit & Save Quiz");
-
         submitBtn.setBackground(COLOR_PRIMARY_NAVY);
         submitBtn.setForeground(COLOR_PURE_WHITE);
 
@@ -314,30 +287,35 @@ public class StudyAssistantApp extends JFrame {
         return screen;
     }
 
-    // ------------------------------------------------------------------------
-    // [MEMBER 4 - EVENT HANDLERS CONNECTING TO MEMBERS 1, 2, AND 3]
-    // ------------------------------------------------------------------------
     private void handleGenerateSummary() {
         String title = noteTitleField.getText();
         String rawText = rawNotesArea.getText();
         String noteId = "NOTE-" + (storage.getNoteCount() + 1);
-
         try {
-            // 1. Validate input (Member 2)
             persistenceManager.validateNotesInput(rawText);
-
-            // 2. Generate SummaryNote via AI / fallback (Member 3)
-            SummaryNote note = aiService.generateSummaryAndKeywords(noteId, title, rawText);
-
-            // 3. Save in plain-array storage & persist to .txt (Members 1 & 2)
+            SummaryNote note;
+            try {
+                note = aiService.generateSummaryAndKeywords(noteId, title, rawText);
+            } catch (AIServiceException aiEx) {
+                if (!aiService.isOfflineFallbackMode()) {
+                    aiService.setOfflineFallbackMode(true);
+                    updateAiModeButtonLabel();
+                    note = aiService.generateSummaryAndKeywords(noteId, title, rawText);
+                    JOptionPane.showMessageDialog(
+                            this,
+                            "Live AI unavailable (" + aiEx.getMessage() + "). Switched to Offline mode.",
+                            "Fallback Active",
+                            JOptionPane.WARNING_MESSAGE
+                    );
+                } else {
+                    throw aiEx;
+                }
+            }
             storage.addNote(note);
             persistenceManager.saveAllToFiles(storage);
-
-            // 4. Render results on Screen 1
             summaryOutputArea.setText(note.getSummaryText());
             keywordsOutputArea.setText(formatArrayLines(note.getKeywords(), note.getKeywordCount()));
             keyPointsOutputArea.setText(formatArrayLines(note.getKeyPoints(), note.getPointCount()));
-
         } catch (EmptyMaterialException | StorageFullException | AIServiceException | IOException ex) {
             showErrorAlert("Summarization Error", ex.getMessage());
         }
@@ -346,23 +324,31 @@ public class StudyAssistantApp extends JFrame {
     private void handleGenerateQuiz() {
         String studyMaterial = rawNotesArea.getText();
         int count = (Integer) questionCountCombo.getSelectedItem();
-
         try {
-            // 1. Validate quiz config (Member 2)
             persistenceManager.validateQuizConfig(studyMaterial, count);
-
-            // 2. Generate polymorphic Question[] array (Member 3)
-            Question[] generated = aiService.generateQuiz(studyMaterial, count);
-
-            // 3. Store in plain array & save quizzes.txt (Members 1 & 2)
+            Question[] generated;
+            try {
+                generated = aiService.generateQuiz(studyMaterial, count);
+            } catch (AIServiceException aiEx) {
+                if (!aiService.isOfflineFallbackMode()) {
+                    aiService.setOfflineFallbackMode(true);
+                    updateAiModeButtonLabel();
+                    generated = aiService.generateQuiz(studyMaterial, count);
+                    JOptionPane.showMessageDialog(
+                            this,
+                            "Live AI unavailable (" + aiEx.getMessage() + "). Switched to Offline mode.",
+                            "Fallback Active",
+                            JOptionPane.WARNING_MESSAGE
+                    );
+                } else {
+                    throw aiEx;
+                }
+            }
             storage.setQuestions(generated, count);
             persistenceManager.saveAllToFiles(storage);
-
-            // 4. Reset local answer buffer & display first question
             currentUserAnswers = new String[count];
             currentQuestionIndex = 0;
             renderCurrentQuestion();
-
         } catch (InvalidQuizConfigException | StorageFullException | AIServiceException | IOException ex) {
             showErrorAlert("Quiz Generation Error", ex.getMessage());
         }
@@ -375,10 +361,20 @@ public class StudyAssistantApp extends JFrame {
         }
         Question q = storage.getQuestions()[currentQuestionIndex];
         String userAns = currentUserAnswers[currentQuestionIndex];
-
         try {
             boolean isCorrect = q.evaluateResponse(userAns);
-            String explanation = aiService.explainAnswer(q, userAns, isCorrect);
+            String explanation;
+            try {
+                explanation = aiService.explainAnswer(q, userAns, isCorrect);
+            } catch (AIServiceException aiEx) {
+                if (!aiService.isOfflineFallbackMode()) {
+                    aiService.setOfflineFallbackMode(true);
+                    updateAiModeButtonLabel();
+                    explanation = aiService.explainAnswer(q, userAns, isCorrect);
+                } else {
+                    throw aiEx;
+                }
+            }
             explanationOutputArea.setText(explanation);
         } catch (AIServiceException ex) {
             showErrorAlert("AI Explanation Error", ex.getMessage());
@@ -391,12 +387,8 @@ public class StudyAssistantApp extends JFrame {
             showErrorAlert("No Quiz Loaded", "Generate and answer a quiz before submitting.");
             return;
         }
-
         try {
-            // 1. Validate all questions were answered (Member 2)
             persistenceManager.validateQuizSubmission(currentUserAnswers, total);
-
-            // 2. Grade polymorphically & record QuizAttempt (Member 1)
             QuizAttempt attempt = new QuizAttempt(
                     "ATT-" + (storage.getAttemptCount() + 1),
                     noteTitleField.getText(),
@@ -412,25 +404,18 @@ public class StudyAssistantApp extends JFrame {
             }
             attempt.setScore(score);
             storage.addAttempt(attempt);
-
-            // 3. Save history.txt (Member 2)
             persistenceManager.saveAllToFiles(storage);
-
             JOptionPane.showMessageDialog(
                     this,
                     "Score: " + score + "/" + total + " (" + String.format("%.1f", attempt.getPercentage()) + "%)",
                     "Quiz Submitted & Saved",
                     JOptionPane.INFORMATION_MESSAGE
             );
-
         } catch (IncompleteQuizException | StorageFullException | IOException ex) {
             showErrorAlert("Quiz Submission Error", ex.getMessage());
         }
     }
 
-    // ------------------------------------------------------------------------
-    // [MEMBER 4 - UI RENDERING HELPERS (PLAIN ARRAYS ONLY)]
-    // ------------------------------------------------------------------------
     private void renderCurrentQuestion() {
         int total = storage.getQuestionCount();
         if (total == 0) {
@@ -441,7 +426,6 @@ public class StudyAssistantApp extends JFrame {
         quizQuestionLabel.setText(q.getPrompt());
         explanationOutputArea.setText("");
         optionGroup.clearSelection();
-
         if (q instanceof MultipleChoiceQuestion) {
             MultipleChoiceQuestion mcq = (MultipleChoiceQuestion) q;
             String[] opts = mcq.getOptions();
@@ -525,4 +509,3 @@ public class StudyAssistantApp extends JFrame {
         SwingUtilities.invokeLater(() -> new StudyAssistantApp().setVisible(true));
     }
 }
-

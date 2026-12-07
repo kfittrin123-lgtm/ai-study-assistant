@@ -15,3 +15,6 @@ Thumbs.db
 
 # Temporary archives & local runtime test data
 *.zip
+config.txt
+ai_log.txt
+GeminiTest.java
