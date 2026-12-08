@@ -5,11 +5,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 
 public class AIHelper {
     public static final String DEFAULT_MODEL = "gemini-3.5-flash-lite";
-
     private final String modelName;
 
     public AIHelper() {
@@ -22,9 +22,25 @@ public class AIHelper {
                 : modelName.trim();
     }
 
+    public static Path resolveConfigPath() {
+        Path direct = Paths.get("config.txt");
+        if (Files.exists(direct)) {
+            return direct;
+        }
+        Path subFolderConfig = Paths.get("AIStudyAssistant", "config.txt");
+        if (Files.exists(subFolderConfig)) {
+            return subFolderConfig;
+        }
+        return direct;
+    }
+
     public String ask(String prompt) throws AIServiceException {
         try {
-            String apiKey = Files.readString(Paths.get("config.txt")).trim();
+            Path configPath = resolveConfigPath();
+            if (!Files.exists(configPath)) {
+                throw new AIServiceException("config.txt not found. Set your Gemini API key first.");
+            }
+            String apiKey = Files.readString(configPath).trim();
             if (apiKey.isEmpty()) {
                 throw new AIServiceException("API key in config.txt is empty.");
             }
@@ -136,6 +152,19 @@ public class AIHelper {
                             break;
                         case 't':
                             extracted.append('\t');
+                            break;
+                        case 'u':
+                            if (i + 4 < jsonBody.length()) {
+                                String hex = jsonBody.substring(i + 1, i + 5);
+                                try {
+                                    extracted.append((char) Integer.parseInt(hex, 16));
+                                    i += 4;
+                                } catch (NumberFormatException ex) {
+                                    extracted.append('u');
+                                }
+                            } else {
+                                extracted.append('u');
+                            }
                             break;
                         default:
                             extracted.append(ch);

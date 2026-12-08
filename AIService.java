@@ -369,6 +369,7 @@ public class AIService {
 
         String prompt =
                 "You are a concise study tutor.\n"
+                + "Return plain text ONLY. Do NOT use Markdown (**bold**, *italics*, #) or LaTeX ($...$).\n"
                 + "Question: " + question.getPrompt() + "\n"
                 + "Student Answer: " + displayAnswer + "\n"
                 + "Correct Answer: " + question.getCorrectAnswer() + "\n"
@@ -381,7 +382,12 @@ public class AIService {
         if (reply == null || reply.trim().isEmpty()) {
             throw new AIServiceException("Empty explanation received from AI service.");
         }
-        return reply.trim();
+        String cleaned = reply.replace("**", "")
+                .replace("*", "")
+                .replace("$", "")
+                .replace("\\times", "x")
+                .trim();
+        return cleaned;
     }
 
     // ------------------------------------------------------------------------
@@ -572,3 +578,5 @@ public class AIService {
                 || "study".equals(lower) || "notes".equals(lower);
     }
 }
+
+

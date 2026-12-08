@@ -1,3 +1,3 @@
-MCQ|Offline MCQ #1: Select the best answer.|A. Choice 1;;B. Choice 2;;C. Choice 3;;D. Choice 4|A|Choice A is the sample correct answer in offline mode.
-TF|Offline True/False #2: Active recall helps revision.|True|Testing yourself improves retention.
-MCQ|Offline MCQ #3: Select the best answer.|A. Choice 1;;B. Choice 2;;C. Choice 3;;D. Choice 4|A|Choice A is the sample correct answer in offline mode.
+MCQ|What type of relation is defined when no two elements of set A are paired with the same element in set B?|A. One to Many;;B. One to One;;C. Many to One;;D. Many to Many|B|Review the study material for this concept.
+TF|A relation R on a set X is called an equivalence relation if it is reflexive, symmetric, and transitive.|True|Review the study material for this concept.
+MCQ|If a relation R is represented using a zero-one matrix, what value is placed in the matrix entry $m_{ij}$ if $(a_i, b_j) \notin R$?|A. 0;;B. 1;;C. -1;;D. 2|A|Review the study material for this concept.

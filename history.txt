@@ -1,1 +1,7 @@
 ATT-1|Lecture Note 1zzz|0|3|0.00|A. Choice 1;;False;;D. Choice 4
+ATT-2|Lecture Note 1|2|3|66.67|B. The Cartesian product X × Y;;True;;C. Reflexive, symmetric, and transitive
+ATT-3|3 Predicate logic week 4|0|3|0.00|D. Dependent on context;;True;;C. subset
+ATT-4|6 Relations|2|3|66.67|A. Technical document images and font mapping data;;True;;B. TimesRoman-Heavy
+ATT-5|6 Relations|2|3|66.67|B. A presentation or slide deck regarding Impress;;True;;B. 25 slides
+ATT-6|6 Relations|2|3|66.67|B. One to One;;True;;C. A subset of B X B
+ATT-7|6 Relations|3|3|100.00|B. One to One;;True;;A. 0
