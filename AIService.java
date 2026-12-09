@@ -3,8 +3,16 @@ public class AIService {
     private boolean offlineFallbackMode;
 
     public AIService(boolean ignored) {
-    // All AI features use Gemini.
+    // AI features use whatever provider is configured in ai_config.txt
+    // (Gemini or any OpenAI-compatible API). Each request builds a fresh
+    // AIHelper, which reloads the saved provider settings.
 }
+
+    // Called after provider settings change so any future caching layer
+    // knows to reload. Helpers already re-read the config on construction.
+    public void refreshProvider() {
+        // No cached state yet; new AIHelper instances pick up changes.
+    }
     // ------------------------------------------------------------------------
     // SUMMARY & KEYWORD EXTRACTION
     // ------------------------------------------------------------------------
@@ -333,8 +341,7 @@ public class AIService {
     // ANSWER EXPLANATION
     // ------------------------------------------------------------------------
     public String explainAnswer(Question question, String userAnswer, boolean isCorrect)
-            throws AIServiceException {
-        if (question == null) {
+            throws AIServiceException {        if (question == null) {
             throw new AIServiceException("Question cannot be null when generating explanation.");
         }
         boolean isUnanswered = (userAnswer == null || userAnswer.trim().isEmpty());
@@ -364,6 +371,249 @@ public class AIService {
                 .trim();
         return cleaned;
     }
+// ------------------------------------------------------------------------
+// QUIZ EXPLANATION FOLLOW-UP QUESTIONS
+// ------------------------------------------------------------------------
+public String askExplanationFollowUp(Question question, String userAnswer, String followUpQuestion)
+        throws AIServiceException {
+
+    if (question == null || followUpQuestion == null || followUpQuestion.trim().isEmpty()) {
+        throw new AIServiceException("A quiz question and a follow-up question are required.");
+    }
+
+    boolean isUnanswered = (userAnswer == null || userAnswer.trim().isEmpty());
+    String displayAnswer = isUnanswered ? "Unanswered" : userAnswer.trim();
+
+    String prompt =
+            "You are a friendly study tutor.\n"
+            + "Return plain text ONLY. Do NOT use Markdown (**bold**, *italics*, #) or LaTeX ($...$).\n"
+            + "The student is looking at this quiz question:\n"
+            + "Question: " + question.getPrompt() + "\n"
+            + "Correct Answer: " + question.getCorrectAnswer() + "\n"
+            + "Student Answer: " + displayAnswer + "\n\n"
+            + "Answer the student's follow-up question clearly and simply, "
+            + "based on the quiz question above.\n"
+            + "Follow-up Question: " + followUpQuestion.trim();
+
+    AIHelper helper = new AIHelper();
+    String reply = helper.ask(prompt);
+
+    if (reply == null || reply.trim().isEmpty()) {
+        throw new AIServiceException("Empty follow-up response.");
+    }
+
+    return reply.replace("**", "")
+            .replace("*", "")
+            .replace("$", "")
+            .trim();
+}
+// ------------------------------------------------------------------------
+// ASK AI ABOUT THE STUDY NOTES (FREE-FORM QUESTIONS)
+// ------------------------------------------------------------------------
+public String askAboutNotes(String question, String studyMaterial)
+        throws AIServiceException {
+
+    if (question == null || question.trim().isEmpty()) {
+        throw new AIServiceException("A question is required.");
+    }
+    if (studyMaterial == null || studyMaterial.trim().isEmpty()) {
+        throw new AIServiceException("Study material is required to answer questions.");
+    }
+
+    String prompt =
+            "You are a friendly, patient study tutor.\n"
+            + "Return plain text ONLY. Do NOT use Markdown (**bold**, *italics*, #) or LaTeX ($...$).\n"
+            + "The student pasted their study notes below and does not understand part of them.\n"
+            + "Find the part of the notes the question refers to and explain it clearly "
+            + "and simply, step by step.\n\n"
+            + "Student's Question: " + question.trim() + "\n\n"
+            + "Study Material:\n" + studyMaterial;
+
+    AIHelper helper = new AIHelper();
+    String reply = helper.ask(prompt);
+
+    if (reply == null || reply.trim().isEmpty()) {
+        throw new AIServiceException("Empty response from AI service.");
+    }
+
+    return reply.replace("**", "")
+            .replace("*", "")
+            .replace("$", "")
+            .trim();
+}
+// ------------------------------------------------------------------------
+// FLASHCARD GENERATION
+// ------------------------------------------------------------------------
+// Simple flashcard record: front prompt and back answer.
+public static final class Flashcard {
+    public final String front;
+    public final String back;
+
+    public Flashcard(String front, String back) {
+        this.front = (front == null) ? "" : front.trim();
+        this.back = (back == null) ? "" : back.trim();
+    }
+}
+
+public Flashcard[] generateFlashcards(String studyMaterial, int cardCount)
+        throws AIServiceException {
+
+    if (studyMaterial == null || studyMaterial.trim().isEmpty()) {
+        throw new AIServiceException("Study material is required to make flashcards.");
+    }
+    if (cardCount < 1 || cardCount > 40) {
+        throw new AIServiceException("Choose between 1 and 40 flashcards.");
+    }
+
+    String prompt =
+            "You are a study tutor creating flashcards.\n"
+            + "Return plain text ONLY. Do NOT use Markdown or LaTeX.\n"
+            + "Create exactly " + cardCount + " flashcards from the study material below.\n"
+            + "Follow this exact format for every card:\n"
+            + "FRONT: a short question or term\n"
+            + "BACK: a concise answer or definition\n"
+            + "---\n\n"
+            + "Study Material:\n" + studyMaterial;
+
+    AIHelper helper = new AIHelper();
+    String response = helper.ask(prompt);
+    if (response == null || response.trim().isEmpty()) {
+        throw new AIServiceException("Empty flashcard response from AI service.");
+    }
+
+    java.util.List<Flashcard> cards = new java.util.ArrayList<>();
+    String[] blocks = response.replace("\r\n", "\n").split("\\n---\\n|\\n---|---");
+    for (String block : blocks) {
+        String front = extractLabeledValue(block, "FRONT:");
+        String back = extractLabeledValue(block, "BACK:");
+        if (!front.isEmpty() && !back.isEmpty()) {
+            cards.add(new Flashcard(front, back));
+        }
+    }
+    if (cards.isEmpty()) {
+        throw new AIServiceException("Could not read any flashcards from the AI response.");
+    }
+    return cards.toArray(new Flashcard[0]);
+}
+
+private String extractLabeledValue(String block, String label) {
+    String text = block.replace("\r\n", "\n");
+    int idx = indexOfLabel(text, label);
+    if (idx < 0) {
+        return "";
+    }
+    int start = idx + label.length();
+    int end = text.length();
+    String otherLabel = "FRONT:".equals(label) ? "BACK:" : "FRONT:";
+    int other = indexOfLabel(text, otherLabel);
+    if (other > start) {
+        end = other;
+    }
+    return text.substring(start, end).replace("\n", " ").trim();
+}
+
+private int indexOfLabel(String text, String label) {
+    // Case-insensitive, tolerant of stray markdown symbols before the label.
+    String upper = text.toUpperCase();
+    int pos = upper.indexOf(label);
+    if (pos < 0) {
+        pos = upper.indexOf(label.replace(":", " :"));
+    }
+    return pos;
+}
+// ------------------------------------------------------------------------
+// MIND MAP GENERATION
+// ------------------------------------------------------------------------
+// Parses the AI response into a tree. Expected line format:
+//   TOPIC: main topic
+//   SUBTOPIC: subtopic title
+//   DETAIL: supporting detail
+//   DETAIL: another detail
+//   SUBTOPIC: next subtopic
+//   ...
+// DETAIL lines attach to the most recent SUBTOPIC; lines without SUBTOPIC
+// attach directly to the root as detail children.
+public MindMap generateMindMap(String title, String studyMaterial)
+        throws AIServiceException {
+
+    if (studyMaterial == null || studyMaterial.trim().isEmpty()) {
+        throw new AIServiceException("Study material is required to build a mind map.");
+    }
+
+    String prompt =
+            "You are a study tutor building a mind map from lecture notes.\n"
+            + "Return plain text ONLY. Do NOT use Markdown or LaTeX.\n"
+            + "Follow this exact format:\n"
+            + "TOPIC: the main central topic\n"
+            + "SUBTOPIC: a major branch (give 3 to 6 subtopics)\n"
+            + "DETAIL: a supporting point for the most recent subtopic (1 to 3 per subtopic)\n"
+            + "DETAIL lines always come after their SUBTOPIC line.\n\n"
+            + "Title hint: " + (title == null ? "" : title.trim()) + "\n"
+            + "Study Material:\n" + studyMaterial;
+
+    AIHelper helper = new AIHelper();
+    String response = helper.ask(prompt);
+    if (response == null || response.trim().isEmpty()) {
+        throw new AIServiceException("Empty mind map response from AI service.");
+    }
+
+    MindMap map = parseMindMapResponse(title, response, studyMaterial);
+    if (map == null || map.root.childCount == 0) {
+        throw new AIServiceException("Could not read any subtopics from the AI response.");
+    }
+    return map;
+}
+
+MindMap parseMindMapResponse(String title, String response, String studyMaterial) {
+    String[] lines = response.replace("\r\n", "\n").split("\n");
+    MindMapNode root = null;
+    MindMapNode currentSub = null;
+
+    for (int i = 0; i < lines.length; i++) {
+        String raw = lines[i].trim();
+        if (raw.isEmpty()) {
+            continue;
+        }
+        String cleaned = stripMarkdownPrefix(raw.replace("**", ""));
+        String upper = cleaned.toUpperCase();
+        if (upper.startsWith("TOPIC:")) {
+            String value = cleaned.substring(6).trim();
+            root = new MindMapNode(value.isEmpty() ? "Main Topic" : value);
+        } else if (upper.startsWith("SUBTOPIC:")) {
+            if (root == null) {
+                root = new MindMapNode(title == null ? "Main Topic" : title.trim());
+            }
+            String value = cleaned.substring(9).trim();
+            if (!value.isEmpty()) {
+                currentSub = new MindMapNode(value);
+                root.addChild(currentSub);
+            }
+        } else if (upper.startsWith("DETAIL:")) {
+            if (root == null) {
+                root = new MindMapNode(title == null ? "Main Topic" : title.trim());
+            }
+            String value = cleaned.substring(7).trim();
+            if (value.isEmpty()) {
+                continue;
+            }
+            if (currentSub != null) {
+                currentSub.addChild(new MindMapNode(value));
+            } else {
+                root.addChild(new MindMapNode(value));
+            }
+        }
+    }
+    if (root == null) {
+        return null;
+    }
+    MindMap map = new MindMap("MAP-" + System.currentTimeMillis() % 100000, title, root);
+    if (studyMaterial != null) {
+        map.sourceExcerpt = studyMaterial.length() > 400
+                ? studyMaterial.substring(0, 400) : studyMaterial;
+    }
+    return map;
+}
+
 // ------------------------------------------------------------------------
 // KEYWORD EXPLANATION & FOLLOW-UP QUESTIONS
 // ------------------------------------------------------------------------

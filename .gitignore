@@ -18,3 +18,11 @@ Thumbs.db
 config.txt
 ai_log.txt
 GeminiTest.java
+
+# AI provider settings & runtime data (contain API keys - never commit)
+ai_config.txt
+library.txt
+mindmaps.txt
+notes.txt
+quizzes.txt
+history.txt

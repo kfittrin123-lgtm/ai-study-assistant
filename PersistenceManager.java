@@ -8,23 +8,34 @@ import java.io.IOException;
 
 public class PersistenceManager {
     public static final int MIN_NOTE_CHARS = 10;
-    public static final int MAX_SUPPORTED_QUESTIONS = 10;
+    public static final int MAX_SUPPORTED_QUESTIONS = 40;
 
     private final String notesFilePath;
     private final String quizzesFilePath;
     private final String historyFilePath;
+    private final String libraryFilePath;
+    private final String mindMapsFilePath;
 
     public PersistenceManager() {
-        this("notes.txt", "quizzes.txt", "history.txt");
+        this("notes.txt", "quizzes.txt", "history.txt", "library.txt", "mindmaps.txt");
     }
 
     public PersistenceManager(String notesFilePath, String quizzesFilePath, String historyFilePath) {
+        this(notesFilePath, quizzesFilePath, historyFilePath, null, null);
+    }
+
+    public PersistenceManager(String notesFilePath, String quizzesFilePath, String historyFilePath,
+            String libraryFilePath, String mindMapsFilePath) {
         this.notesFilePath = (notesFilePath == null || notesFilePath.trim().isEmpty())
                 ? "notes.txt" : notesFilePath.trim();
         this.quizzesFilePath = (quizzesFilePath == null || quizzesFilePath.trim().isEmpty())
                 ? "quizzes.txt" : quizzesFilePath.trim();
         this.historyFilePath = (historyFilePath == null || historyFilePath.trim().isEmpty())
                 ? "history.txt" : historyFilePath.trim();
+        this.libraryFilePath = (libraryFilePath == null || libraryFilePath.trim().isEmpty())
+                ? "library.txt" : libraryFilePath.trim();
+        this.mindMapsFilePath = (mindMapsFilePath == null || mindMapsFilePath.trim().isEmpty())
+                ? "mindmaps.txt" : mindMapsFilePath.trim();
     }
 
     public String getNotesFilePath() {
@@ -80,6 +91,73 @@ public class PersistenceManager {
         saveNotes(storage);
         saveQuestions(storage);
         saveHistory(storage);
+        saveLibrary(storage);
+        saveMindMaps(storage);
+    }
+
+    // Library file layout: one item per block.
+    //   ITEM|id|title|fileName|fileType|subject|uploadStamp
+    //   CONTENT lines... (raw, until END_ITEM)
+    private void saveLibrary(StudyStorage storage) throws IOException {
+        try (BufferedWriter writer = new BufferedWriter(new FileWriter(libraryFilePath))) {
+            LibraryItem[] items = storage.getLibraryItems();
+            int count = storage.getLibraryItemCount();
+            for (int i = 0; i < count; i++) {
+                if (items[i] == null) {
+                    continue;
+                }
+                LibraryItem item = items[i];
+                writer.write("ITEM|" + TextSanitizer.sanitizeField(item.id) + "|"
+                        + TextSanitizer.sanitizeField(item.title) + "|"
+                        + TextSanitizer.sanitizeField(item.fileName) + "|"
+                        + TextSanitizer.sanitizeField(item.fileType) + "|"
+                        + TextSanitizer.sanitizeField(item.subject) + "|"
+                        + TextSanitizer.sanitizeField(item.uploadStamp));
+                writer.newLine();
+                writer.write("CONTENT");
+                writer.newLine();
+                writer.write(item.content == null ? "" : item.content);
+                writer.newLine();
+                writer.write("END_ITEM");
+                writer.newLine();
+            }
+        }
+    }
+
+    // Mind map file layout: one map per block.
+    //   MAP|id|title|createdStamp
+    //   NODE|depth|collapsed(0/1)|label [| description]
+    // Depth 0 = root; each NODE belongs to the most recent node of depth-1.
+    private void saveMindMaps(StudyStorage storage) throws IOException {
+        try (BufferedWriter writer = new BufferedWriter(new FileWriter(mindMapsFilePath))) {
+            MindMap[] maps = storage.getMindMaps();
+            int count = storage.getMindMapCount();
+            for (int i = 0; i < count; i++) {
+                if (maps[i] == null || maps[i].root == null) {
+                    continue;
+                }
+                MindMap map = maps[i];
+                writer.write("MAP|" + TextSanitizer.sanitizeField(map.id) + "|"
+                        + TextSanitizer.sanitizeField(map.title) + "|"
+                        + TextSanitizer.sanitizeField(map.createdStamp));
+                writer.newLine();
+                writeNodeLines(writer, map.root, 0);
+                writer.write("END_MAP");
+                writer.newLine();
+            }
+        }
+    }
+
+    private void writeNodeLines(BufferedWriter writer, MindMapNode node, int depth)
+            throws IOException {
+        writer.write("NODE|" + depth + "|" + (node.collapsed ? "1" : "0") + "|"
+                + TextSanitizer.sanitizeField(node.label)
+                + (node.description == null || node.description.isEmpty()
+                        ? "" : "|" + TextSanitizer.sanitizeField(node.description)));
+        writer.newLine();
+        for (int i = 0; i < node.childCount; i++) {
+            writeNodeLines(writer, node.children[i], depth + 1);
+        }
     }
 
     private void saveNotes(StudyStorage storage) throws IOException {
@@ -130,6 +208,96 @@ public class PersistenceManager {
         loadNotes(storage);
         loadQuestions(storage);
         loadHistory(storage);
+        loadLibrary(storage);
+        loadMindMaps(storage);
+    }
+
+    private void loadLibrary(StudyStorage storage) throws IOException, StorageFullException {
+        try (BufferedReader reader = new BufferedReader(new FileReader(libraryFilePath))) {
+            String line;
+            LibraryItem current = null;
+            boolean inContent = false;
+            StringBuilder contentBuf = new StringBuilder();
+            while ((line = reader.readLine()) != null) {
+                if (line.startsWith("ITEM|")) {
+                    String[] fields = splitByChar(line, '|');
+                    if (fields.length == 7) {
+                        current = new LibraryItem(fields[1], fields[2], fields[3],
+                                fields[4], fields[5], fields[6], "");
+                    }
+                    inContent = false;
+                    contentBuf.setLength(0);
+                } else if ("CONTENT".equals(line)) {
+                    inContent = true;
+                    contentBuf.setLength(0);
+                } else if ("END_ITEM".equals(line)) {
+                    if (current != null) {
+                        current.content = contentBuf.toString();
+                        storage.addLibraryItem(current);
+                    }
+                    current = null;
+                    inContent = false;
+                    contentBuf.setLength(0);
+                } else if (inContent) {
+                    contentBuf.append(line).append("\n");
+                }
+            }
+        } catch (FileNotFoundException e) {
+            return;
+        }
+    }
+
+    private void loadMindMaps(StudyStorage storage) throws IOException, StorageFullException {
+        try (BufferedReader reader = new BufferedReader(new FileReader(mindMapsFilePath))) {
+            String line;
+            MindMap current = null;
+            MindMapNode[] lastAtDepth = new MindMapNode[16];
+            while ((line = reader.readLine()) != null) {
+                if (line.startsWith("MAP|")) {
+                    String[] fields = splitByChar(line, '|');
+                    if (fields.length >= 3) {
+                        String stamp = fields.length >= 4 ? fields[3] : "";
+                        current = new MindMap(fields[1], fields[2],
+                                new MindMapNode(fields[2]));
+                        current.createdStamp = stamp;
+                        lastAtDepth = new MindMapNode[16];
+                        lastAtDepth[0] = current.root;
+                    }
+                } else if (line.startsWith("NODE|")) {
+                    if (current == null) {
+                        continue;
+                    }
+                    String[] fields = splitByChar(line, '|');
+                    if (fields.length < 4) {
+                        continue;
+                    }
+                    try {
+                        int depth = Integer.parseInt(fields[1].trim());
+                        boolean collapsed = "1".equals(fields[2].trim());
+                        String label = fields[3];
+                        String description = fields.length >= 5 ? fields[4] : "";
+                        MindMapNode node = new MindMapNode(label);
+                        node.description = description;
+                        node.collapsed = collapsed;
+                        if (depth > 0 && depth < lastAtDepth.length && lastAtDepth[depth - 1] != null) {
+                            lastAtDepth[depth - 1].addChild(node);
+                        }
+                        if (depth < lastAtDepth.length) {
+                            lastAtDepth[depth] = node;
+                        }
+                    } catch (NumberFormatException ignored) {
+                        // Skip malformed depth.
+                    }
+                } else if ("END_MAP".equals(line)) {
+                    if (current != null) {
+                        storage.addMindMap(current);
+                    }
+                    current = null;
+                }
+            }
+        } catch (FileNotFoundException e) {
+            return;
+        }
     }
 
     private void loadNotes(StudyStorage storage) throws IOException, StorageFullException {
