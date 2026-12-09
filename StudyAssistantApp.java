@@ -69,7 +69,7 @@ public class StudyAssistantApp extends JFrame {
     private JPanel contentCards;
     private JButton navSummarizeBtn;
     private JButton navQuizBtn;
-    private JButton aiModeToggleBtn;
+    
     private JButton setApiKeyBtn;
     // --- [SCREEN 1: SUMMARIZE & EXTRACT COMPONENTS] ---
     private JTextField noteTitleField;
@@ -78,6 +78,11 @@ public class StudyAssistantApp extends JFrame {
     private JTextArea keywordsOutputArea;
     private JTextArea keyPointsOutputArea;
     private JButton generateSummaryBtn;
+    
+    private JTextArea keywordExplanationArea;
+private JTextField keywordQuestionField;
+private JButton askKeywordBtn;
+private String selectedKeyword = "";
     // --- [SCREEN 2: QUIZ & EXPLAIN COMPONENTS (PLAIN ARRAYS + COUNTERS)] ---
     private JComboBox<Integer> questionCountCombo;
     private JButton generateQuizBtn;
@@ -109,7 +114,7 @@ public class StudyAssistantApp extends JFrame {
         initWindow();
         initSidebarNavigation();
         initScreens();
-        updateAiModeButtonLabel();
+        
         switchScreen("SUMMARIZE");
     }
     private void loadSavedDataOnStartup() {
@@ -155,13 +160,12 @@ public class StudyAssistantApp extends JFrame {
         nav.add(navQuizBtn);
 
         JPanel utility = new JPanel(new GridLayout(0, 1, 0, 10));
-        utility.setOpaque(false);
-        aiModeToggleBtn = createNavButton("AI Mode: Live");
-        setApiKeyBtn = createNavButton("Set API Key");
-        aiModeToggleBtn.addActionListener(e -> toggleAiMode());
-        setApiKeyBtn.addActionListener(e -> promptAndSaveApiKey());
-        utility.add(aiModeToggleBtn);
-        utility.add(setApiKeyBtn);
+utility.setOpaque(false);
+
+setApiKeyBtn = createNavButton("Set API Key");
+setApiKeyBtn.addActionListener(e -> promptAndSaveApiKey());
+
+utility.add(setApiKeyBtn);
 
         sidebar.add(brand, BorderLayout.NORTH);
         sidebar.add(nav, BorderLayout.CENTER);
@@ -218,11 +222,11 @@ public class StudyAssistantApp extends JFrame {
                     Files.createDirectories(configPath.getParent());
                 }
                 Files.write(configPath, enteredKey.getBytes(StandardCharsets.UTF_8));
-                aiService.setOfflineFallbackMode(false);
-                updateAiModeButtonLabel();
+                
                 JOptionPane.showMessageDialog(
                         this,
-                        "API key saved to:\n" + configPath.toAbsolutePath() + "\nAI Mode set to Live.",
+                        "API key saved to:\n" + configPath.toAbsolutePath()
++ "\nAI features will use it automatically.",
                         "API Key Saved",
                         JOptionPane.INFORMATION_MESSAGE
                 );
@@ -231,21 +235,8 @@ public class StudyAssistantApp extends JFrame {
             }
         }
     }
-    private void toggleAiMode() {
-        boolean nextOffline = !aiService.isOfflineFallbackMode();
-        aiService.setOfflineFallbackMode(nextOffline);
-        updateAiModeButtonLabel();
-    }
-    private void updateAiModeButtonLabel() {
-        if (aiModeToggleBtn == null) {
-            return;
-        }
-        if (aiService.isOfflineFallbackMode()) {
-            aiModeToggleBtn.setText("AI Mode: Offline");
-        } else {
-            aiModeToggleBtn.setText("AI Mode: Live");
-        }
-    }
+    
+    
     private JButton createNavButton(String label) {
         JButton btn = new JButton(label);
         btn.setHorizontalAlignment(JButton.LEFT);
@@ -332,13 +323,65 @@ public class StudyAssistantApp extends JFrame {
         inputCard.add(notesScrollPane, BorderLayout.CENTER);
         inputCard.add(actions, BorderLayout.SOUTH);
 
-        JPanel outputColumn = new JPanel(new GridLayout(3, 1, 0, 12));
+        JPanel outputColumn = new JPanel(new GridLayout(4, 1, 0, 12));
         outputColumn.setOpaque(false);
         summaryOutputArea = createReadOnlyOutputArea("Summary");
         keywordsOutputArea = createReadOnlyOutputArea("Key Keywords");
+        keywordExplanationArea =
+        createReadOnlyOutputArea("Keyword Explanation");
+        keywordQuestionField = new JTextField();
+keywordQuestionField.setToolTipText(
+        "Ask a question about the selected keyword...");
+        
+askKeywordBtn = new JButton("Ask AI");
+askKeywordBtn.addActionListener(e -> handleAskKeywordFollowUp());
+        keywordsOutputArea.addMouseListener(new java.awt.event.MouseAdapter() {
+    @Override
+    public void mouseClicked(java.awt.event.MouseEvent e) {
+        try {
+            int offset = keywordsOutputArea.viewToModel2D(e.getPoint());
+            int line = keywordsOutputArea.getLineOfOffset(offset);
+            int start = keywordsOutputArea.getLineStartOffset(line);
+            int end = keywordsOutputArea.getLineEndOffset(line);
+
+            String keyword = keywordsOutputArea
+                    .getText(start, end - start)
+                    .replace("•", "")
+                    .trim();
+
+            if (!keyword.isEmpty()) {
+                selectedKeyword = keyword;
+                handleExplainKeyword();
+            }
+
+        } catch (javax.swing.text.BadLocationException ex) {
+            showErrorAlert("Keyword Error",
+                    "Could not read the selected keyword.");
+        }
+    }
+});
         keyPointsOutputArea = createReadOnlyOutputArea("Important Concepts");
         outputColumn.add(createOutputCard("Summary", "AI distilled overview", summaryOutputArea));
-        outputColumn.add(createOutputCard("Key Keywords", "Important terms extracted", keywordsOutputArea));
+        outputColumn.add(createOutputCard("Key Keywords",
+        "Click a keyword to learn more", keywordsOutputArea));
+
+JPanel keywordTutorPanel = new JPanel(new BorderLayout(8, 8));
+keywordTutorPanel.setBackground(Color.WHITE);
+keywordTutorPanel.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+
+JLabel tutorTitle = new JLabel("Keyword Tutor");
+tutorTitle.setFont(new Font("SansSerif", Font.BOLD, 16));
+
+JPanel questionPanel = new JPanel(new BorderLayout(8, 0));
+questionPanel.setBackground(Color.WHITE);
+questionPanel.add(keywordQuestionField, BorderLayout.CENTER);
+questionPanel.add(askKeywordBtn, BorderLayout.EAST);
+
+keywordTutorPanel.add(tutorTitle, BorderLayout.NORTH);
+keywordTutorPanel.add(new JScrollPane(keywordExplanationArea), BorderLayout.CENTER);
+keywordTutorPanel.add(questionPanel, BorderLayout.SOUTH);
+
+outputColumn.add(keywordTutorPanel);
         outputColumn.add(createOutputCard("Important Concepts", "Core ideas to remember", keyPointsOutputArea));
 
         JSplitPane workspace = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, inputCard, outputColumn);
@@ -812,163 +855,186 @@ public class StudyAssistantApp extends JFrame {
         }
         setAiBusyState(true, null);
         new Thread(() -> {
-            boolean usedFallback = false;
-            String fallbackReason = "";
-            SummaryNote builtNote = null;
+    try {
+        SummaryNote builtNote =
+                aiService.generateSummaryAndKeywords(noteId, title, rawText);
+
+        SwingUtilities.invokeLater(() -> {
             try {
-                try {
-                    builtNote = aiService.generateSummaryAndKeywords(noteId, title, rawText);
-                } catch (AIServiceException aiEx) {
-                    if (!aiService.isOfflineFallbackMode()) {
-                        aiService.setOfflineFallbackMode(true);
-                        usedFallback = true;
-                        fallbackReason = aiEx.getMessage();
-                        builtNote = aiService.generateSummaryAndKeywords(noteId, title, rawText);
-                    } else {
-                        throw aiEx;
-                    }
-                }
-                final SummaryNote finalNote = builtNote;
-                final boolean finalFallback = usedFallback;
-                final String finalReason = fallbackReason;
-                SwingUtilities.invokeLater(() -> {
-                    try {
-                        storage.addNote(finalNote);
-                        persistenceManager.saveAllToFiles(storage);
-                        summaryOutputArea.setText(finalNote.getSummaryText());
-                        keywordsOutputArea.setText(formatArrayLines(finalNote.getKeywords(), finalNote.getKeywordCount()));
-                        keyPointsOutputArea.setText(formatArrayLines(finalNote.getKeyPoints(), finalNote.getPointCount()));
-                        updateAiModeButtonLabel();
-                        if (finalFallback) {
-                            JOptionPane.showMessageDialog(
-                                    this,
-                                    "Live AI unavailable (" + finalReason + "). Switched to Offline mode.",
-                                    "Fallback Active",
-                                    JOptionPane.WARNING_MESSAGE
-                            );
-                        }
-                    } catch (StorageFullException | IOException ex) {
-                        showErrorAlert("Summarization Error", ex.getMessage());
-                    } finally {
-                        setAiBusyState(false, null);
-                    }
-                });
-            } catch (Exception ex) {
-                SwingUtilities.invokeLater(() -> {
-                    updateAiModeButtonLabel();
-                    setAiBusyState(false, null);
-                    showErrorAlert("Summarization Error", ex.getMessage());
-                });
+                storage.addNote(builtNote);
+                persistenceManager.saveAllToFiles(storage);
+
+                summaryOutputArea.setText(builtNote.getSummaryText());
+                keywordsOutputArea.setText(
+                        formatArrayLines(builtNote.getKeywords(), builtNote.getKeywordCount())
+                );
+                keyPointsOutputArea.setText(
+                        formatArrayLines(builtNote.getKeyPoints(), builtNote.getPointCount())
+                );
+            } catch (StorageFullException | IOException ex) {
+                showErrorAlert("Summarization Error", ex.getMessage());
+            } finally {
+                setAiBusyState(false, null);
             }
-        }, "SummaryWorker").start();
+        });
+
+    } catch (Exception ex) {
+        SwingUtilities.invokeLater(() -> {
+            setAiBusyState(false, null);
+            showErrorAlert("Summarization Error", ex.getMessage());
+        });
     }
-    private void handleGenerateQuiz() {
-        if (aiBusy) {
-            return;
-        }
-        final String studyMaterial = rawNotesArea.getText();
-        final int count = (Integer) questionCountCombo.getSelectedItem();
+}, "SummaryWorker").start();
+    }
+    private void handleExplainKeyword() {
+    if (selectedKeyword == null || selectedKeyword.trim().isEmpty()) {
+        return;
+    }
+
+    String keyword = selectedKeyword;
+    String studyMaterial = rawNotesArea.getText();
+
+    new Thread(() -> {
         try {
-            persistenceManager.validateQuizConfig(studyMaterial, count);
-        } catch (InvalidQuizConfigException ex) {
-            showErrorAlert("Quiz Generation Error", ex.getMessage());
-            return;
+            String explanation = aiService.explainKeyword(
+                    keyword, studyMaterial);
+
+            SwingUtilities.invokeLater(() -> {
+                keywordExplanationArea.setText(explanation);
+            });
+
+        } catch (AIServiceException ex) {
+            SwingUtilities.invokeLater(() -> {
+                showErrorAlert("Keyword Explanation Error",
+                        ex.getMessage());
+            });
         }
-        setAiBusyState(true, "Generating quiz questions...");
-        new Thread(() -> {
-            boolean usedFallback = false;
-            String fallbackReason = "";
-            Question[] generatedQuiz = null;
-            try {
+    }).start();
+}
+    private void handleAskKeywordFollowUp() {
+    if (selectedKeyword == null || selectedKeyword.trim().isEmpty()) {
+        showErrorAlert("No Keyword Selected",
+                "Please click a keyword first.");
+        return;
+    }
+
+    String question = keywordQuestionField.getText().trim();
+
+    if (question.isEmpty()) {
+        showErrorAlert("Empty Question",
+                "Please enter a question first.");
+        return;
+    }
+
+    String keyword = selectedKeyword;
+    String studyMaterial = rawNotesArea.getText();
+
+    new Thread(() -> {
+        try {
+            String answer = aiService.askKeywordFollowUp(
+                    keyword, question, studyMaterial);
+
+            SwingUtilities.invokeLater(() -> {
+                keywordExplanationArea.append(
+                        "\n\nYou: " + question
+                        + "\n\nAI: " + answer);
+                keywordQuestionField.setText("");
+            });
+
+        } catch (AIServiceException ex) {
+            SwingUtilities.invokeLater(() -> {
+                showErrorAlert("Follow-up Error", ex.getMessage());
+            });
+        }
+    }).start();
+}
+    
+private void handleGenerateQuiz() {
+    if (aiBusy) {
+        return;
+    }
+
+    final String studyMaterial = rawNotesArea.getText();
+    final int count = (Integer) questionCountCombo.getSelectedItem();
+
+    try {
+        persistenceManager.validateQuizConfig(studyMaterial, count);
+    } catch (InvalidQuizConfigException ex) {
+        showErrorAlert("Quiz Generation Error", ex.getMessage());
+        return;
+    }
+
+    setAiBusyState(true, "Generating quiz questions...");
+
+    new Thread(() -> {
+        try {
+            Question[] generatedQuiz = aiService.generateQuiz(studyMaterial, count);
+
+            SwingUtilities.invokeLater(() -> {
                 try {
-                    generatedQuiz = aiService.generateQuiz(studyMaterial, count);
-                } catch (AIServiceException aiEx) {
-                    if (!aiService.isOfflineFallbackMode()) {
-                        aiService.setOfflineFallbackMode(true);
-                        usedFallback = true;
-                        fallbackReason = aiEx.getMessage();
-                        generatedQuiz = aiService.generateQuiz(studyMaterial, count);
-                    } else {
-                        throw aiEx;
-                    }
-                }
-                final Question[] finalQuiz = generatedQuiz;
-                final boolean finalFallback = usedFallback;
-                final String finalReason = fallbackReason;
-                SwingUtilities.invokeLater(() -> {
-                    try {
-                        storage.setQuestions(finalQuiz, count);
-                        persistenceManager.saveAllToFiles(storage);
-                        currentUserAnswers = new String[count];
-                        currentQuestionIndex = 0;
-                        quizSubmitted = false;
-                        renderCurrentQuestion();
-                        updateAiModeButtonLabel();
-                        if (finalFallback) {
-                            JOptionPane.showMessageDialog(
-                                    this,
-                                    "Live AI unavailable (" + finalReason + "). Switched to Offline mode.",
-                                    "Fallback Active",
-                                    JOptionPane.WARNING_MESSAGE
-                            );
-                        }
-                    } catch (InvalidQuizConfigException | StorageFullException | IOException ex) {
-                        showErrorAlert("Quiz Generation Error", ex.getMessage());
-                    } finally {
-                        setAiBusyState(false, null);
-                    }
-                });
-            } catch (Exception ex) {
-                SwingUtilities.invokeLater(() -> {
-                    updateAiModeButtonLabel();
-                    setAiBusyState(false, null);
+                    storage.setQuestions(generatedQuiz, count);
+                    persistenceManager.saveAllToFiles(storage);
+
+                    currentUserAnswers = new String[count];
+                    currentQuestionIndex = 0;
+                    quizSubmitted = false;
+
+                    renderCurrentQuestion();
+
+                } catch (InvalidQuizConfigException | StorageFullException | IOException ex) {
                     showErrorAlert("Quiz Generation Error", ex.getMessage());
-                });
-            }
-        }, "QuizWorker").start();
-    }
-    private void handleExplainCurrentAnswer() {
-        if (aiBusy) {
-            return;
-        }
-        if (storage.getQuestionCount() == 0) {
-            showErrorAlert("No Quiz Loaded", "Generate a quiz first before checking an answer.");
-            return;
-        }
-        final Question q = storage.getQuestions()[currentQuestionIndex];
-        final String userAns = currentUserAnswers[currentQuestionIndex];
-        final boolean isCorrect = q.evaluateResponse(userAns);
-        setAiBusyState(true, null);
-        explanationOutputArea.setText("Generating explanation...");
-        new Thread(() -> {
-            try {
-                String explanation;
-                try {
-                    explanation = aiService.explainAnswer(q, userAns, isCorrect);
-                } catch (AIServiceException aiEx) {
-                    if (!aiService.isOfflineFallbackMode()) {
-                        aiService.setOfflineFallbackMode(true);
-                        explanation = aiService.explainAnswer(q, userAns, isCorrect);
-                    } else {
-                        throw aiEx;
-                    }
+                } finally {
+                    setAiBusyState(false, null);
                 }
-                final String finalExplanation = explanation;
-                SwingUtilities.invokeLater(() -> {
-                    updateAiModeButtonLabel();
-                    explanationOutputArea.setText(finalExplanation);
-                    setAiBusyState(false, null);
-                });
-            } catch (Exception ex) {
-                SwingUtilities.invokeLater(() -> {
-                    updateAiModeButtonLabel();
-                    explanationOutputArea.setText("");
-                    setAiBusyState(false, null);
-                    showErrorAlert("AI Explanation Error", ex.getMessage());
-                });
-            }
-        }, "ExplainWorker").start();
+            });
+
+        } catch (Exception ex) {
+            SwingUtilities.invokeLater(() -> {
+                setAiBusyState(false, null);
+                showErrorAlert("Quiz Generation Error", ex.getMessage());
+            });
+        }
+    }, "QuizWorker").start();
+}
+
+    
+    
+private void handleExplainCurrentAnswer() {
+    if (aiBusy) {
+        return;
     }
+
+    if (storage.getQuestionCount() == 0) {
+        showErrorAlert("No Quiz Loaded", "Generate a quiz first before checking an answer.");
+        return;
+    }
+
+    final Question q = storage.getQuestions()[currentQuestionIndex];
+    final String userAns = currentUserAnswers[currentQuestionIndex];
+    final boolean isCorrect = q.evaluateResponse(userAns);
+
+    setAiBusyState(true, null);
+    explanationOutputArea.setText("Generating explanation...");
+
+    new Thread(() -> {
+        try {
+            String explanation = aiService.explainAnswer(q, userAns, isCorrect);
+
+            SwingUtilities.invokeLater(() -> {
+                explanationOutputArea.setText(explanation);
+                setAiBusyState(false, null);
+            });
+
+        } catch (Exception ex) {
+            SwingUtilities.invokeLater(() -> {
+                explanationOutputArea.setText("");
+                setAiBusyState(false, null);
+                showErrorAlert("AI Explanation Error", ex.getMessage());
+            });
+        }
+    }, "ExplainWorker").start();
+}
+
     private void handleSubmitQuiz() {
         int total = storage.getQuestionCount();
         if (total == 0) {

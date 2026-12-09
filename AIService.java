@@ -2,18 +2,9 @@
 public class AIService {
     private boolean offlineFallbackMode;
 
-    public AIService(boolean offlineFallbackMode) {
-        this.offlineFallbackMode = offlineFallbackMode;
-    }
-
-    public boolean isOfflineFallbackMode() {
-        return offlineFallbackMode;
-    }
-
-    public void setOfflineFallbackMode(boolean offlineFallbackMode) {
-        this.offlineFallbackMode = offlineFallbackMode;
-    }
-
+    public AIService(boolean ignored) {
+    // All AI features use Gemini.
+}
     // ------------------------------------------------------------------------
     // SUMMARY & KEYWORD EXTRACTION
     // ------------------------------------------------------------------------
@@ -23,9 +14,7 @@ public class AIService {
             throw new EmptyMaterialException("Cannot summarize empty study notes.");
         }
         String cleanTitle = (title == null || title.trim().isEmpty()) ? "Study Note" : title.trim();
-        if (offlineFallbackMode) {
-            return buildOfflineSummaryNote(noteId, cleanTitle, rawText);
-        }
+        
         String prompt =
                 "Summarize the study material and extract key study aids.\n"
                 + "Return ONLY in this exact format:\n"
@@ -157,10 +146,7 @@ public class AIService {
         if (studyMaterial == null || studyMaterial.trim().isEmpty() || questionCount <= 0) {
             throw new InvalidQuizConfigException("Valid study material and positive question count required.");
         }
-        if (offlineFallbackMode) {
-            return buildOfflineQuiz(studyMaterial, questionCount);
-        }
-        String prompt =
+                String prompt =
                 "Generate exactly " + questionCount + " study questions based on the material below.\n"
                 + "Alternate between Multiple Choice (TYPE: MCQ) and True/False (TYPE: TF) when possible.\n"
                 + "Follow this exact format for every question:\n"
@@ -354,18 +340,7 @@ public class AIService {
         boolean isUnanswered = (userAnswer == null || userAnswer.trim().isEmpty());
         String displayAnswer = isUnanswered ? "Unanswered" : userAnswer.trim();
 
-        if (offlineFallbackMode) {
-            if (isUnanswered) {
-                return "Unanswered - expected answer is '" + question.getCorrectAnswer()
-                        + "'. " + question.getExplanation();
-            }
-            if (isCorrect) {
-                return "Correct (" + displayAnswer + ")! " + question.getExplanation()
-                        + " [Question: " + question.getPrompt() + "]";
-            }
-            return "Not quite - you selected '" + displayAnswer + "', while the expected answer is '"
-                    + question.getCorrectAnswer() + "'. " + question.getExplanation();
-        }
+        
 
         String prompt =
                 "You are a concise study tutor.\n"
@@ -389,7 +364,64 @@ public class AIService {
                 .trim();
         return cleaned;
     }
+// ------------------------------------------------------------------------
+// KEYWORD EXPLANATION & FOLLOW-UP QUESTIONS
+// ------------------------------------------------------------------------
+public String explainKeyword(String keyword, String studyMaterial)
+        throws AIServiceException {
 
+    if (keyword == null || keyword.trim().isEmpty()) {
+        throw new AIServiceException("Keyword cannot be empty.");
+    }
+
+    
+
+    String prompt =
+            "You are a friendly study tutor.\n"
+            + "Explain the following keyword in simple language.\n"
+            + "Include its meaning and one example.\n"
+            + "Base your explanation on the study material provided.\n\n"
+            + "Keyword: " + keyword + "\n"
+            + "Study Material:\n" + studyMaterial;
+
+    AIHelper helper = new AIHelper();
+    String reply = helper.ask(prompt);
+
+    if (reply == null || reply.trim().isEmpty()) {
+        throw new AIServiceException("Empty keyword explanation.");
+    }
+
+    return reply.trim();
+}
+
+public String askKeywordFollowUp(String keyword, String question,
+        String studyMaterial) throws AIServiceException {
+
+    if (keyword == null || keyword.trim().isEmpty()
+            || question == null || question.trim().isEmpty()) {
+        throw new AIServiceException("Keyword and question cannot be empty.");
+    }
+
+    
+
+    String prompt =
+            "You are a friendly study tutor.\n"
+            + "Answer the student's question clearly and simply.\n"
+            + "Focus on the selected keyword and use the study material "
+            + "as your main reference.\n\n"
+            + "Selected Keyword: " + keyword + "\n"
+            + "Student's Question: " + question + "\n"
+            + "Study Material:\n" + studyMaterial;
+
+    AIHelper helper = new AIHelper();
+    String reply = helper.ask(prompt);
+
+    if (reply == null || reply.trim().isEmpty()) {
+        throw new AIServiceException("Empty follow-up response.");
+    }
+
+    return reply.trim();
+}
     // ------------------------------------------------------------------------
     // PLAIN-ARRAY STRING & TEXT HELPERS (NO JAVA COLLECTIONS)
     // ------------------------------------------------------------------------
