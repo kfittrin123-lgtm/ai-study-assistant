@@ -41,11 +41,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import javax.swing.BorderFactory;
@@ -1452,13 +1448,20 @@ public class StudyAssistantApp extends JFrame {
                         return;
                     }
                     dtde.acceptDrop(DnDConstants.ACTION_COPY);
-                    List<File> droppedFiles = (List<File>) dtde.getTransferable()
+                    // Swing's Transferable API only hands over a List<File>;
+                    // copy it straight into a plain array (no Collections
+                    // storage on our side) per project restrictions.
+                    List<File> transferFiles = (List<File>) dtde.getTransferable()
                             .getTransferData(DataFlavor.javaFileListFlavor);
-                    if (droppedFiles == null || droppedFiles.isEmpty()) {
+                    File[] droppedFiles = new File[transferFiles == null ? 0 : transferFiles.size()];
+                    if (droppedFiles.length > 0) {
+                        transferFiles.toArray(droppedFiles);
+                    }
+                    if (droppedFiles.length == 0) {
                         dtde.dropComplete(false);
                         return;
                     }
-                    File firstFile = droppedFiles.get(0);
+                    File firstFile = droppedFiles[0];
                     dtde.dropComplete(true);
                     SwingUtilities.invokeLater(() -> importNotesFromFile(firstFile));
                 } catch (Exception ex) {
@@ -3657,12 +3660,15 @@ public class StudyAssistantApp extends JFrame {
 
     private static String chooseFontFamily() {
         try {
-            Set<String> available = new HashSet<>(Arrays.asList(
-                    GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames()));
+            // Plain-array scan (no Java Collections) per project restrictions.
+            String[] available = GraphicsEnvironment.getLocalGraphicsEnvironment()
+                    .getAvailableFontFamilyNames();
             String[] preferred = {"Segoe UI", "Nunito", "Inter", "Helvetica Neue", "Verdana"};
-            for (String name : preferred) {
-                if (available.contains(name)) {
-                    return name;
+            for (String wanted : preferred) {
+                for (String name : available) {
+                    if (name.equals(wanted)) {
+                        return name;
+                    }
                 }
             }
         } catch (Exception ignored) {
@@ -4845,42 +4851,25 @@ public class StudyAssistantApp extends JFrame {
         }
     }
 
-    // Minimal single-page PDF writer: embeds the map image and a title line.
+        // Minimal single-page PDF writer: embeds the map image and a title line.
     private static class MindMapPdfWriter {
         static void write(java.awt.image.BufferedImage image, MindMap map, File target)
                 throws IOException {
             byte[] jpeg = toJpegBytes(image);
-            int imgObj = 4;
-            int contentObj = 5;
-            int pagesObj = 3;
-            int catalogObj = 1;
 
-            StringBuilder objects = new StringBuilder();
-            objects.append("1 0 obj\n<< /Type /Catalog /Pages 3 0 R >>\nendobj\n");
-            objects.append("2 0 obj\n<< /Type /Page /Parent 3 0 R /MediaBox [0 0 1191 842] ")
-                    .append("/Resources << /XObject << /Im1 4 0 R >> /Font << /F1 6 0 R >> >> ")
-                    .append("/Contents 5 0 R >>\nendobj\n");
-            objects.append("3 0 obj\n<< /Type /Pages /Kids [2 0 R] /Count 1 >>\nendobj\n");
-
+            // Title line rendered into the PDF page content stream.
             String safeTitle = (map == null ? "Mind Map" : map.title)
                     .replace("\\", "").replace("(", "[").replace(")", "]");
             String contentText =
                     "q\n1191 0 0 760 0 82 cm /Im1 Do\nQ\n"
                     + "BT /F1 16 Tf 30 40 Td (" + safeTitle + ") Tj ET\n";
             byte[] contentBytes = contentText.getBytes(StandardCharsets.US_ASCII);
-            objects.append("4 0 obj\n<< /Type /XObject /Subtype /Image /Width ")
-                    .append(image.getWidth()).append(" /Height ").append(image.getHeight())
-                    .append(" /ColorSpace /DeviceRGB /BitsPerComponent 8 ")
-                    .append("/Filter /DCTDecode /Length ").append(jpeg.length).append(" >>\nstream\n");
-            objects.append("5 0 obj\n<< /Length ").append(contentBytes.length)
-                    .append(" >>\nstream\n");
-            objects.append("6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n");
 
-            byte[] header = objects.toString().substring(
-                    0, objects.indexOf("4 0 obj")).getBytes(StandardCharsets.US_ASCII);
-            // Recompute offsets by building the file sequentially.
+            // Build the file sequentially; plain int[] + counter tracks the
+            // byte offset of each PDF object (no Java Collections).
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-            java.util.List<Integer> offsets = new java.util.ArrayList<>();
+            int[] offsets = new int[6];
+            int offsetCount = 0;
             out.write("%PDF-1.4\n".getBytes(StandardCharsets.US_ASCII));
 
             byte[] obj1 = "1 0 obj\n<< /Type /Catalog /Pages 3 0 R >>\nendobj\n".getBytes(StandardCharsets.US_ASCII);
@@ -4898,22 +4887,22 @@ public class StudyAssistantApp extends JFrame {
             byte[] obj5Tail = "\nendstream\nendobj\n".getBytes(StandardCharsets.US_ASCII);
             byte[] obj6 = "6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n".getBytes(StandardCharsets.US_ASCII);
 
-            offsets.add(out.size()); out.write(obj1);
-            offsets.add(out.size()); out.write(obj2);
-            offsets.add(out.size()); out.write(obj3);
-            offsets.add(out.size()); out.write(obj4Head);
+            offsets[offsetCount++] = out.size(); out.write(obj1);
+            offsets[offsetCount++] = out.size(); out.write(obj2);
+            offsets[offsetCount++] = out.size(); out.write(obj3);
+            offsets[offsetCount++] = out.size(); out.write(obj4Head);
             out.write(jpeg);
             out.write(obj4Tail);
-            offsets.add(out.size()); out.write(obj5Head);
+            offsets[offsetCount++] = out.size(); out.write(obj5Head);
             out.write(contentBytes);
             out.write(obj5Tail);
-            offsets.add(out.size()); out.write(obj6);
+            offsets[offsetCount++] = out.size(); out.write(obj6);
 
             int xrefStart = out.size();
             StringBuilder xref = new StringBuilder();
             xref.append("xref\n0 7\n0000000000 65535 f \n");
-            for (int i = 0; i < offsets.size(); i++) {
-                xref.append(String.format("%010d 00000 n \n", offsets.get(i)));
+            for (int i = 0; i < offsetCount; i++) {
+                xref.append(String.format("%010d 00000 n \n", offsets[i]));
             }
             xref.append("trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n")
                     .append(xrefStart).append("\n%%EOF\n");

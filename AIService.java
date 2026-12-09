@@ -481,19 +481,21 @@ public Flashcard[] generateFlashcards(String studyMaterial, int cardCount)
         throw new AIServiceException("Empty flashcard response from AI service.");
     }
 
-    java.util.List<Flashcard> cards = new java.util.ArrayList<>();
+    // Plain array + counter (no Java Collections) per project restrictions.
+    Flashcard[] cards = new Flashcard[40];
+    int parsedCardCount = 0;
     String[] blocks = response.replace("\r\n", "\n").split("\\n---\\n|\\n---|---");
     for (String block : blocks) {
         String front = extractLabeledValue(block, "FRONT:");
         String back = extractLabeledValue(block, "BACK:");
-        if (!front.isEmpty() && !back.isEmpty()) {
-            cards.add(new Flashcard(front, back));
+        if (!front.isEmpty() && !back.isEmpty() && parsedCardCount < cards.length) {
+            cards[parsedCardCount++] = new Flashcard(front, back);
         }
     }
-    if (cards.isEmpty()) {
+    if (parsedCardCount == 0) {
         throw new AIServiceException("Could not read any flashcards from the AI response.");
     }
-    return cards.toArray(new Flashcard[0]);
+    return cards;
 }
 
 private String extractLabeledValue(String block, String label) {
